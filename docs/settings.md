@@ -73,7 +73,7 @@ qaplay settings                  지금 쓰이는 값과 그 값이 어디서 �
 | `connect.from` | 누가 접속을 거는지: `runner`(러너가 게임에. 에디터, PC 빌드, USB로 이은 기기), `game`(게임이 러너에. USB로 닿지 못하는 원격 기기와 클라우드 기기) | `--connect-from` | `runner` |
 | `connect.host` | `game`일 때 게임이 러너의 PC를 찾아오는 주소. Android 에뮬레이터에서는 `10.0.2.2`. 게임 안의 에이전트가 읽는다 | | `127.0.0.1` |
 | `connect.port` | `game`일 때 러너가 기다리는 포트 | `--connect-port` | 27277 |
-| `reports`, `bugs` | 실행 리포트와 버그 리포트의 폴더 | `--reports`, `--bugs` | `qaplay-reports`, `qaplay-bugs` |
+| `reports`, `bugs` | 실행 리포트와 버그 리포트의 폴더. `off`라고 적으면 남기지 않는다(명령줄의 `--reports off`, `--bugs off`와 같다) | `--reports`, `--bugs` | `qaplay-reports`, `qaplay-bugs` |
 | `retention` | 실행 리포트의 보관 기한: `summary`, `passed`, `failed`(날 수나 `forever`)와 조건을 붙인 `rules`([실행 리포트](reports.md) 3절) | `qaplay reports retention` | 365, 14, 90일 |
 | `dashboard.lang` | 대시보드 화면의 언어: `auto`(브라우저를 따른다), `en`, `ko` | | `auto` |
 | `dashboard.trendRuns` | 추이에 쓰는 최근 실행의 수 | | 50 |

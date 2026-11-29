@@ -28,6 +28,11 @@ namespace Qaplay.Runner
         {
             ["steps"] = "steps", ["depth"] = "depth", ["replays"] = "replays",
         };
+        /// <summary>실행 리포트나 버그 리포트를 남기지 않는다는 값. 설정 파일과 명령줄에서 같은 뜻이다.</summary>
+        public const string Off = "off";
+
+        static bool IsOff(string key, string value) => (key == "reports" || key == "bugs") && value.Trim() == Off;
+
         // 맨 위의 경로 값과, 그것이 대신하는 명령줄 옵션
         static readonly Dictionary<string, string> PathKeys = new Dictionary<string, string>
         {
@@ -240,7 +245,8 @@ namespace Qaplay.Runner
                     args.Fallback(RunKeys[pair.Key], Convert.ToInt64(pair.Value, CultureInfo.InvariantCulture).ToString(CultureInfo.InvariantCulture));
             foreach (KeyValuePair<string, string> pair in PathKeys)
                 if (m_Json.GetValueOrDefault(pair.Key) is string path && path.Trim().Length > 0)
-                    args.Fallback(pair.Value, PathOf(path.Trim()));
+                    // "off"는 폴더가 아니라 남기지 않는다는 뜻이다(명령줄의 --reports off, --bugs off와 같다)
+                    args.Fallback(pair.Value, IsOff(pair.Key, path) ? Off : PathOf(path.Trim()));
 
             if (Dashboard?.GetValueOrDefault("port") is double port) args.Fallback("listen", ((int)port).ToString(CultureInfo.InvariantCulture));
             if (Explore != null)

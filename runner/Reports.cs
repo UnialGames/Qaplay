@@ -36,10 +36,14 @@ namespace Qaplay.Runner
             Root = Path.GetFullPath(root);
         }
 
-        public static ReportStore From(Args args) => new ReportStore(args.Get("reports", DefaultFolder));
+        /// <summary>리포트를 다루는 명령과 대시보드가 쓰는 저장소. 꺼 두었으면(off) 폴더로 읽지 않고 알린다.</summary>
+        public static ReportStore From(Args args) =>
+            args.Get("reports", DefaultFolder) == ProjectSettings.Off
+                ? throw new UsageException("run reports are turned off (--reports off, or \"reports\": \"off\" in the settings): give --reports DIR to use this command")
+                : new ReportStore(args.Get("reports", DefaultFolder));
 
-        /// <summary>run이 결과를 남길 저장소. "--reports off"면 남기지 않는다(null).</summary>
-        public static ReportStore ForRun(Args args) => args.Get("reports", DefaultFolder) == "off" ? null : From(args);
+        /// <summary>run이 결과를 남길 저장소. "--reports off"나 설정의 "reports": "off"면 남기지 않는다(null).</summary>
+        public static ReportStore ForRun(Args args) => args.Get("reports", DefaultFolder) == ProjectSettings.Off ? null : From(args);
 
         public string FolderOf(string id) => Path.Combine(Root, id);
 

@@ -426,7 +426,9 @@ namespace Qaplay.Editor
                     GUI.FocusControl(null);
                 }
             }
-            Hint(L("It grows with every run: keep it out of version control (add it to .gitignore), or on a shared drive for the team. A relative path is from the project folder.",
+            if (now.Trim() == "off") EditorGUILayout.HelpBox(L("Turned off: nothing is kept. Write a folder to turn it on again.", "꺼져 있습니다: 남기지 않습니다. 폴더를 적으면 다시 켜집니다."), MessageType.Info);
+            Hint(L("Write off to keep none. ", "남기지 않으려면 off라고 적습니다. ") +
+                 L("It grows with every run: keep it out of version control (add it to .gitignore), or on a shared drive for the team. A relative path is from the project folder.",
                 "실행할 때마다 늘어납니다: 저장소에는 넣지 마세요(.gitignore에 더합니다). 팀이 함께 보려면 공유 드라이브에 둡니다. 상대 경로는 프로젝트 폴더 기준입니다."));
         }
     }

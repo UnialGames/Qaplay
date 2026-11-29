@@ -67,6 +67,19 @@ namespace Qaplay.Runner
                 try { Adb.Only(Devices("a\tdevice\nb\tdevice\n")); Check(false, "two devices are not guessed between"); }
                 catch (UsageException e) { Check(e.Message.Contains("(a, b)") && e.Message.Contains("--device"), "the message lists them and says how to pick"); }
 
+                // 남기지 않기: 설정의 "off"는 명령줄의 off와 같은 뜻이다. off라는 이름의 폴더가 되지 않는다
+                File.WriteAllText(file, "{\"reports\": \"off\", \"bugs\": \" off \", \"artifacts\": \"off\"}");
+                Args quiet = With(file, "run");
+                Check(quiet.Get("reports", null) == "off" && quiet.Get("bugs", null) == "off", "reports and bugs can be turned off in the settings");
+                Check(ReportStore.ForRun(quiet) == null && BugStore.ForAutoReports(quiet) == null, "then a run keeps no report and registers no bug");
+                Check(quiet.Get("artifacts", null) == Path.Combine(folder, "off"), "off means that only for reports and bugs: elsewhere it is a folder name");
+                foreach (Action open in new Action[] { () => BugStore.From(quiet), () => ReportStore.From(quiet) })
+                {
+                    try { open(); Check(false, "a command that needs the folder says it is turned off"); }
+                    catch (UsageException e) { Check(e.Message.Contains("turned off") && e.Message.Contains("in the settings"), "with how to give one: " + e.Message); }
+                }
+                Check(ReportStore.ForRun(With(file, "run", "--reports", Path.Combine(folder, "r"))) != null, "the command line wins: a folder given there is used");
+
                 // 오타와 틀린 값은 읽을 때 알린다
                 foreach (string bad in new[]
                          {

@@ -136,7 +136,8 @@ namespace Qaplay.Editor
             // 3. 결과와 리포트
             string reports = Text(m_Settings, "reports");
             Row(Mark.Done, L("3. Results and reports", "3. 결과와 리포트"),
-                L("Every run is kept in ", "실행마다 이곳에 남습니다: ") + (reports.Length == 0 ? "qaplay-reports" : reports)
+                reports.Trim() == "off" ? L("Turned off: runs keep no report", "꺼져 있습니다: 실행 리포트를 남기지 않습니다")
+                : L("Every run is kept in ", "실행마다 이곳에 남습니다: ") + (reports.Length == 0 ? "qaplay-reports" : reports)
                 + (Part(m_Settings, "retention") == null ? L(" (default retention)", " (기본 보관 기한)") : L(" (retention set)", " (보관 기한을 정함)"))
                 + L(". The dashboard shows them.", ". 대시보드로 봅니다."),
                 () => Show(Page.Reports));

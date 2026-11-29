@@ -32,10 +32,14 @@ namespace Qaplay.Runner
             m_Root = root;
         }
 
-        public static BugStore From(Args args) => new BugStore(args.Get("bugs", DefaultFolder));
+        /// <summary>버그를 다루는 명령이 쓰는 저장소. 꺼 두었으면(off) 폴더로 읽지 않고 알린다.</summary>
+        public static BugStore From(Args args) =>
+            args.Get("bugs", DefaultFolder) == ProjectSettings.Off
+                ? throw new UsageException("bug reports are turned off (--bugs off, or \"bugs\": \"off\" in the settings): give --bugs DIR to use this command")
+                : new BugStore(args.Get("bugs", DefaultFolder));
 
-        /// <summary>run이 예외, 크래시, 프리징을 올릴 저장소. "--bugs off"면 올리지 않는다(null).</summary>
-        public static BugStore ForAutoReports(Args args) => args.Get("bugs", DefaultFolder) == "off" ? null : From(args);
+        /// <summary>run이 예외, 크래시, 프리징을 올릴 저장소. "--bugs off"나 설정의 "bugs": "off"면 올리지 않는다(null).</summary>
+        public static BugStore ForAutoReports(Args args) => args.Get("bugs", DefaultFolder) == ProjectSettings.Off ? null : From(args);
 
         public string FolderOf(string id) => Path.Combine(m_Root, id);
 
