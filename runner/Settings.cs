@@ -15,7 +15,7 @@ namespace Qaplay.Runner
     {
         public const string DefaultFile = "qaplay.json";
 
-        static readonly string[] TopKeys = { "target", "rules", "run", "reports", "retention", "dashboard", "bugs", "bugReport", "issues", "artifacts", "exceptions", "sheet" };
+        static readonly string[] TopKeys = { "target", "rules", "run", "reports", "retention", "dashboard", "bugs", "bugReport", "ui", "issues", "artifacts", "exceptions", "sheet" };
         static readonly string[] TargetKeys = { "kind", "app", "appArgs", "device", "package" };
         static readonly string[] Kinds = { "editor", "pc", "android" };
         // run 아래의 값과, 그것이 대신하는 명령줄 옵션
@@ -103,6 +103,14 @@ namespace Qaplay.Runner
                     throw new FormatException("bugReport.fingers must be 0 (off) or 2 to 10");
                 if (map.TryGetValue("seconds", out object seconds) && (!(seconds is double time) || time < 0.2 || time > 10))
                     throw new FormatException("bugReport.seconds must be from 0.2 to 10");
+            }
+            // 게임 안의 에이전트가 읽는 값: 쓸 UI 시스템들. 적지 않으면 모두
+            if (m_Json.TryGetValue("ui", out object ui))
+            {
+                var names = ui as List<object> ?? throw new FormatException("\"ui\" must be a list of UI systems: [\"ugui\", \"uitk\"]");
+                if (names.Count == 0) throw new FormatException("\"ui\" is empty: list at least one UI system (ugui, uitk), or remove it to use all");
+                foreach (object name in names)
+                    if (!"ugui".Equals(name) && !"uitk".Equals(name)) throw new FormatException("\"ui\" must list ugui, uitk or both, not " + Qaplay.Json.Write(name));
             }
             // 이슈 관리 도구: 종류가 무엇이든 type이 있어야 한다. 나머지는 그 도구(모듈)가 쓸 때 확인한다
             if (m_Json.TryGetValue("issues", out object issues)
@@ -281,6 +289,9 @@ namespace Qaplay.Runner
             Show("port", "port", Program.AgentPort.ToString(CultureInfo.InvariantCulture));
             Show("reports", "reports", Path.GetFullPath(ReportStore.DefaultFolder));
             Show("bugs", "bugs", Path.GetFullPath(BugStore.DefaultFolder));
+            string uiSystems = settings.m_Json.GetValueOrDefault("ui") is List<object> chosen ? string.Join(", ", chosen) : null;
+            values["ui"] = uiSystems;
+            Console.WriteLine("ui: " + (uiSystems ?? "(every UI system: ugui, uitk)"));
             string issues = settings.Issues?.GetValueOrDefault("type") as string;
             values["issues"] = issues;
             Console.WriteLine("issues: " + (issues ?? "(bugs are kept on this PC only)"));

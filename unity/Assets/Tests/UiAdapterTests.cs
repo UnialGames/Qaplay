@@ -81,4 +81,46 @@ public class UiAdapterTests
         yield return session.Call("find", new Dictionary<string, object> { ["selector"] = new Dictionary<string, object> { ["name"] = "FakeButton" } }, r => response = r);
         Assert.AreEqual(1, ((List<object>)((Dictionary<string, object>)response["result"])["matches"]).Count, Json.Write(response));
     }
+
+    // 쓸 UI 시스템은 설정(qaplay.json의 ui, Project Settings > qaplay)에서 고른다. 적지 않으면 등록된 것 모두다
+    [UnityTest]
+    public IEnumerator UiSetting_ChoosesWhichUiSystemsAreUsed()
+    {
+        SampleShop.Build();
+        yield return null;
+        static Dictionary<string, object> Ui(params object[] names) => new Dictionary<string, object> { ["ui"] = new List<object>(names) };
+        try
+        {
+            // UI Toolkit만: uGUI 화면은 읽지 않는다. hello도 그렇게 알린다
+            AgentSettings.Use(Ui("uitk"));
+            CollectionAssert.AreEqual(new[] { "uitk" }, UiSystem.Registered.Names);
+            Assert.AreEqual(0, UiSystem.Registered.Dump().roots.Count, "the uGUI screen is not read");
+            Dictionary<string, object> response = null;
+            yield return AgentSession.Local().Call("hello", new Dictionary<string, object> { ["protocol"] = new Dictionary<string, object> { ["min"] = 1.0, ["max"] = 1.0 } }, r => response = r);
+            CollectionAssert.AreEqual(new object[] { "uitk" }, (IEnumerable)((Dictionary<string, object>)response["result"])["ui"]);
+
+            // uGUI만
+            AgentSettings.Use(Ui("ugui"));
+            CollectionAssert.AreEqual(new[] { "ugui" }, UiSystem.Registered.Names);
+            Assert.AreEqual(1, UiFinder.Find(UiSystem.Registered.Dump(), new UiSelector { id = "shop.buy" }).Count);
+
+            // 틀린 설정(없는 이름, 빈 목록, 목록이 아닌 값)은 알리고 모두 쓴다: 요소를 하나도 못 읽는 것보다 낫다
+            foreach (Dictionary<string, object> wrong in new[] { Ui("imgui"), Ui(), new Dictionary<string, object> { ["ui"] = "uitk" } })
+            {
+                AgentSettings.Use(wrong);
+                CollectionAssert.AreEqual(new[] { "ugui", "uitk" }, UiSystem.Registered.Names, Json.Write(wrong));
+            }
+            // 있는 것과 없는 것이 섞였으면 있는 것만
+            AgentSettings.Use(Ui("uitk", "imgui"));
+            CollectionAssert.AreEqual(new[] { "uitk" }, UiSystem.Registered.Names);
+
+            // 적지 않으면 모두
+            AgentSettings.Use(new Dictionary<string, object>());
+            CollectionAssert.AreEqual(new[] { "ugui", "uitk" }, UiSystem.Registered.Names);
+        }
+        finally
+        {
+            AgentSettings.Use(null);
+        }
+    }
 }

@@ -55,6 +55,45 @@ namespace Qaplay
         }
 
         public static IReadOnlyList<IUiAdapter> All => s_All;
+
+        /// <summary>
+        /// 쓸 어댑터들: 설정의 ui에 적힌 것(Project Settings > qaplay). 적지 않았으면 등록된 것 모두다.
+        /// 설정이 틀렸거나 적힌 것이 하나도 등록되어 있지 않으면 알리고 모두 쓴다(요소를 하나도 못 읽는 것보다 낫다).
+        /// </summary>
+        public static List<IUiAdapter> Enabled
+        {
+            get
+            {
+                var all = new List<IUiAdapter>(s_All);
+                List<string> wanted;
+                try
+                {
+                    wanted = AgentSettings.Ui(AgentSettings.Json);
+                }
+                catch (FormatException e)
+                {
+                    Warn("the ui setting is wrong, every UI system is used: " + e.Message);
+                    return all;
+                }
+                if (wanted == null) return all;
+                List<IUiAdapter> chosen = all.FindAll(adapter => wanted.Contains(adapter.Name));
+                List<string> unknown = wanted.FindAll(name => !all.Exists(adapter => adapter.Name == name));
+                if (unknown.Count > 0) Warn("no such UI system: " + string.Join(", ", unknown) + " (there are " + string.Join(", ", all.ConvertAll(a => a.Name)) + ")");
+                if (chosen.Count > 0) return chosen;
+                Warn("none of the UI systems in the ui setting is there, every UI system is used");
+                return all;
+            }
+        }
+
+        // 물을 때마다 같은 말을 되풀이하지 않는다
+        static string s_Warned;
+
+        static void Warn(string message)
+        {
+            if (s_Warned == message) return;
+            s_Warned = message;
+            Debug.LogWarning("[qaplay] " + message);
+        }
     }
 
     /// <summary>
@@ -73,8 +112,8 @@ namespace Qaplay
             m_Adapters = new List<IUiAdapter>(adapters);
         }
 
-        /// <summary>등록된 어댑터 전부로 만든 것.</summary>
-        public static UiSystem Registered => new UiSystem(UiAdapters.All);
+        /// <summary>등록된 어댑터 가운데 설정에서 켠 것들로 만든 것(설정이 없으면 전부).</summary>
+        public static UiSystem Registered => new UiSystem(UiAdapters.Enabled);
 
         public IReadOnlyList<IUiAdapter> Adapters => m_Adapters;
 

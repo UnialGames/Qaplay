@@ -656,7 +656,7 @@ requirements.md의 "개발 순서 (안)"과 다른 점은 두 가지다.
 
 1. UI Toolkit 어댑터: 요소 읽기와 누르기. 샘플 상점의 UI Toolkit 판으로 같은 규칙 파일을 돌린다 (끝남, 아래)
 2. UI Toolkit: 배치 검사(넘침, 겹침), 사람의 조작 기록(제보의 재현 스텝, Rules 창), 이미지 잔상 (끝남, 아래)
-3. 설정에서 UI 시스템 고르기(게임 안의 에이전트가 읽는 설정)
+3. 설정에서 UI 시스템 고르기(게임 안의 에이전트가 읽는 설정) (끝남, 아래)
 4. 연결 방향 2차: 러너가 기다리고 게임이 접속한다(원격 기기, 클라우드 기기)
 5. iOS: 실행 대상 하나를 더한다. USB 포워딩 도구를 정한다. Mac과 기기가 있어야 빌드하고 잴 수 있다
 
@@ -700,6 +700,21 @@ UI Toolkit의 배치 검사, 조작 기록, 잔상(조각 2)
 - PlayMode 테스트(배치 294개 통과, 조각 2의 새 테스트 5개): 멀쩡한 화면(`layout.yaml`)에서 문제를 내지 않는지, 심은 겹침(`BuyButton overlaps NewBadge`), 넘침(배너는 `text is cut off`, 공지는 `text spills out`), 잔상(`ItemIcon kept showing "icon-검"`)을 uGUI 판과 같은 규칙 파일로 잡는지, 사람이 누른 다섯 번이 줄로 기록되고(ID, 이름, 글자) 그 기록을 다시 돌리면 통과하는지
 - Windows IL2CPP 빌드(`-sample-uitk`)에서 러너로 규칙 일곱을 돌렸다: `7 rule(s): 3 passed, 0 flaky, 4 failed`. 통과 셋은 `shop`, `rapid-buy`, `layout`이고, 실패 넷은 심은 버그다(잔상 `19 frame(s) (316 ms)`, 넘침 2건, 겹침 `55% of the smaller one`, 선물 연타 `expected 1, got 5`)
 - 미실측: 빌드에서의 조작 기록(제보에 붙는 재현 스텝), 에디터의 Rules 창에서 UI Toolkit 화면을 기록하는 것, UXML과 USS로 만든 화면(USS의 `overflow: hidden`은 읽지 못한다), Android
+
+UI 시스템 고르기(조각 3)
+
+- 설정 파일의 `ui`: 쓸 UI 시스템의 이름들(`["ugui"]`, `["uitk"]`, 둘 다). 적지 않으면 등록된 것 모두다(둘을 함께 쓰는 프로젝트에 맞는 기본). 요구사항의 "uGUI, UI Toolkit 모두 지원. 사용자가 설정에서 선택"이 이것이다
+- 설정 화면: "1. 게임과 실행"의 "UI 시스템"에서 둘을 켜고 끈다. 하나는 켜져 있어야 하고, 모두 켜면 파일에 적지 않는다
+- 게임 안의 에이전트가 읽는 설정을 코어의 `AgentSettings` 하나로 모았다(전에는 제보 방법만 `BugTrigger`가 따로 읽었다). 에디터의 Play는 `qaplay.json`을 바로 읽고, QA 빌드에는 빌드할 때 에이전트가 읽는 부분(`bugReport`, `ui`)만 들어간다
+- `UiSystem.Registered`는 등록된 어댑터 가운데 설정에서 켠 것들이다. `hello`의 `ui`가 켜진 것을 알린다
+- 틀린 설정(목록이 아님, 빈 목록, 없는 이름)은 러너가 설정을 읽을 때와 빌드할 때 거절한다. 그래도 게임에 들어온 틀린 값은 알리고 모두 쓴다(요소를 하나도 못 읽는 것보다 낫다)
+
+검증(조각 3)
+
+- PlayMode 테스트(배치 295개 통과): `ui`를 `uitk`로 두면 uGUI 화면을 읽지 않고 `hello`도 `uitk`만 알리는지, `ugui`만, 틀린 값(없는 이름, 빈 목록, 목록이 아닌 값)이면 모두 쓰는지, 섞였으면 있는 것만, 적지 않으면 모두
+- 러너 자체 검사: `{"ui": []}`, `{"ui": ["imgui"]}`, `{"ui": "uitk"}`를 설정을 읽을 때 거절
+- Windows QA 빌드(Mono): 사본 프로젝트의 설정에 `"ui": ["uitk"]`를 적고 빌드하니 `hello`가 `ui: ['uitk']`를 알렸다. 그 빌드에서 uGUI 화면은 `7 rule(s): 0 passed`(`not_found: no element matched the selector`), UI Toolkit 화면(`-sample-uitk`)은 `3 passed, 4 failed`(조각 2와 같은 결과)였다
+- 미실측: 설정 화면의 "UI 시스템" 칸이 그려진 모습
 
 ## 10단계 이후
 

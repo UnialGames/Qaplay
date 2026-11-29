@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.IO;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
@@ -12,9 +11,6 @@ namespace Qaplay.Agent
     /// </summary>
     public sealed class BugTrigger
     {
-        /// <summary>QA 빌드에 들어가는 설정의 Resources 이름.</summary>
-        public const string ResourceName = "qaplay-agent";
-
         /// <summary>제보하는 키. null이면 키로는 제보하지 않는다.</summary>
         public Key? key = Key.F12;
         /// <summary>함께 누르는 손가락 수. 0이면 손가락으로는 제보하지 않는다.</summary>
@@ -36,22 +32,14 @@ namespace Qaplay.Agent
 
         static BugTrigger Read()
         {
-            string text = null;
-#if UNITY_EDITOR
-            string file = Path.Combine(Directory.GetParent(Application.dataPath).FullName, "qaplay.json");
-            if (File.Exists(file)) text = File.ReadAllText(file);
-#else
-            TextAsset asset = Resources.Load<TextAsset>(ResourceName);
-            if (asset != null) text = asset.text;
-#endif
             try
             {
-                return Parse(text == null ? null : Json.Parse(text) as Dictionary<string, object>);
+                return Parse(AgentSettings.Json);
             }
             catch (FormatException e)
             {
-                // 설정을 읽지 못해도 테스터는 제보할 수 있어야 한다: 기본 방법(F12, 세 손가락 1초)으로 둔다
-                Debug.LogWarning("[qaplay] the bug report setting cannot be read, F12 and three fingers for 1 second are used: " + e.Message);
+                // 설정이 틀려도 테스터는 제보할 수 있어야 한다: 기본 방법(F12, 세 손가락 1초)으로 둔다
+                Debug.LogWarning("[qaplay] the bug report setting is wrong, F12 and three fingers for 1 second are used: " + e.Message);
                 return new BugTrigger();
             }
         }

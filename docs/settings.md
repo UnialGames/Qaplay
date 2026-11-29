@@ -9,7 +9,7 @@ Unity의 다른 설정(예: Services 아래의 Ads Mediation, Diagnostics)처럼
 | 페이지 | 정하는 것 |
 |---|---|
 | qaplay (시작하기) | 러너를 찾았는지, 설정 파일의 위치, 그리고 아래 1~5가 되어 있는지 |
-| 1. 게임과 실행 | QA 빌드(플랫폼마다 에이전트를 넣을지, 켜면 `QAPLAY` 심벌), 게임을 어디서 돌릴지(에디터 Play, PC 빌드의 `.exe`와 실행 인자, Android의 패키지 이름과 기기), 규칙 폴더, 실행 값(다시 돌리는 횟수, 프리징으로 보는 시간, 게임이 뜨기를 기다리는 시간, 포트) |
+| 1. 게임과 실행 | QA 빌드(플랫폼마다 에이전트를 넣을지, 켜면 `QAPLAY` 심벌), 게임을 어디서 돌릴지(에디터 Play, PC 빌드의 `.exe`와 실행 인자, Android의 패키지 이름과 기기), 규칙 폴더, UI 시스템(uGUI, UI Toolkit 가운데 쓸 것), 실행 값(다시 돌리는 횟수, 프리징으로 보는 시간, 게임이 뜨기를 기다리는 시간, 포트) |
 | 2. TC 시트 | 시트의 종류(Google Sheets, Excel, CSV)를 고르고 잇는다([시트 연동](sheet.md) 6절). 골라서 쓴다 |
 | 3. 결과와 리포트 | 실행 리포트 폴더, 얼마나 둘지(요약, 통과한 규칙의 증거, 실패한 규칙의 증거, 조건을 붙인 규칙. [실행 리포트](reports.md) 3절), 대시보드(열기, 화면의 언어, 추이에 쓰는 실행 수와 측정값, 포트) |
 | 4. 버그 | 버그 리포트 폴더, 테스터가 제보하는 방법(키, 손가락 수, 시간. QA 빌드에는 빌드할 때 들어간다), 버그를 올릴 곳(사용하지 않음, Jira. [버그 리포트](bugs.md) 8절) |
@@ -77,6 +77,7 @@ qaplay settings                  지금 쓰이는 값과 그 값이 어디서 �
 | `dashboard.metrics` | 추이로 그리는 측정값: `frames.averageMs`, `frames.p99Ms`, `frames.hitches`, `growth.managed`, `growth.native`, `device.cpu`, `device.pss`, `device.batteryTemp` | | 전부 |
 | `dashboard.port` | 대시보드의 포트(이 PC에서만 열린다) | `--listen` | 27280 |
 | `issues` | 버그를 올리는 이슈 관리 도구: `type`(`jira`)과 그 도구의 값(`site`, `project`, `issueType`). 토큰은 넣지 않는다 | | 없음(이 PC에만) |
+| `ui` | qaplay가 읽고 누를 UI 시스템: `["ugui"]`, `["uitk"]`, 또는 둘 다. 게임 안의 에이전트가 읽는다 | | 등록된 것 모두 |
 | `bugReport.key` | 테스터가 제보하는 키(Input System의 키 이름: `F12`, `F10`, `Backquote` 등). `none`이면 키로는 하지 않는다 | | `F12` |
 | `bugReport.fingers`, `bugReport.seconds` | 화면을 몇 손가락으로 몇 초 누르면 제보하는지. `fingers`가 0이면 손가락으로는 하지 않는다 | | 3, 1 |
 | `artifacts` | 러너가 띄운 게임의 로그를 받는 폴더 | `--artifacts` | `qaplay-artifacts` |
@@ -85,4 +86,4 @@ qaplay settings                  지금 쓰이는 값과 그 값이 어디서 �
 
 - 모르는 이름이나 틀린 값(음수, 소수, 없는 대상)은 읽을 때 알리고 실행하지 않는다(종료 코드 2). 오타 난 설정이 조용히 무시되면 사람은 그 값이 쓰인 줄 안다.
 - 손으로 고쳐도 된다. 화면과 러너는 고칠 때마다 파일을 다시 읽고, 자기가 맡은 부분만 바꾼다.
-- `bugReport`는 게임 안의 에이전트가 읽는다. 에디터의 Play는 이 파일을 바로 읽고, QA 빌드에는 빌드할 때 들어간다(빌드하는 동안만 `Assets/QaplayBuild/Resources/qaplay-agent.json`이 생겼다가 지워진다). 바꾼 뒤에는 다시 빌드한다. 빌드에 무엇이 들어갔는지는 에이전트의 `hello`가 알린다(`bugReport`).
+- `bugReport`와 `ui`는 게임 안의 에이전트가 읽는다. 에디터의 Play는 이 파일을 바로 읽고, QA 빌드에는 빌드할 때 들어간다(빌드하는 동안만 `Assets/QaplayBuild/Resources/qaplay-agent.json`이 생겼다가 지워진다). 바꾼 뒤에는 다시 빌드한다. 빌드에 무엇이 들어갔는지는 에이전트의 `hello`가 알린다(`bugReport`).
