@@ -17,7 +17,7 @@ namespace Qaplay.Runner
 
         static readonly string[] TopKeys = { "target", "rules", "run", "reports", "retention", "dashboard", "bugs", "bugReport", "ui", "connect", "issues", "artifacts", "exceptions", "sheet" };
         static readonly string[] TargetKeys = { "kind", "app", "appArgs", "device", "package" };
-        static readonly string[] Kinds = { "editor", "pc", "android" };
+        static readonly string[] Kinds = { "editor", "pc", "android", "ios" };
         // run 아래의 값과, 그것이 대신하는 명령줄 옵션
         static readonly Dictionary<string, string> RunKeys = new Dictionary<string, string>
         {
@@ -75,7 +75,7 @@ namespace Qaplay.Runner
                 foreach (string key in TargetKeys)
                     if (map.TryGetValue(key, out object value) && !(value is string))
                         throw new FormatException("target." + key + " must be text");
-                if (Kind != null && Array.IndexOf(Kinds, Kind) < 0) throw new FormatException("target.kind must be editor, pc or android");
+                if (Kind != null && Array.IndexOf(Kinds, Kind) < 0) throw new FormatException("target.kind must be editor, pc, android or ios");
             }
             if (m_Json.TryGetValue("run", out object run))
             {
@@ -154,7 +154,7 @@ namespace Qaplay.Runner
 
         string TargetValue(string key) => Target?.GetValueOrDefault(key) is string text && text.Trim().Length > 0 ? text.Trim() : null;
 
-        /// <summary>게임을 어디서 돌리는지: editor(에디터의 Play), pc(PC 빌드), android. 적지 않았으면 null(에디터와 같다).</summary>
+        /// <summary>게임을 어디서 돌리는지: editor(에디터의 Play), pc(PC 빌드), android, ios. 적지 않았으면 null(에디터와 같다).</summary>
         public string Kind => TargetValue("kind");
 
         /// <summary>규칙 파일이 있는 폴더들(전체 경로). run에 규칙을 주지 않으면 이것을 돌리고, 시트의 규칙 상태도 여기서 찾는다.</summary>
@@ -222,7 +222,17 @@ namespace Qaplay.Runner
                 if (TargetValue("app") is string app) args.Fallback("app", PathOf(app));
                 if (TargetValue("appArgs") is string appArgs) args.Fallback("app-args", appArgs);
             }
-            if (Kind == "android" && !appGiven)
+            // 명령줄에 다른 쪽 기기를 줬으면(--platform) 이 파일의 기기 값은 쓰지 않는다
+            string platform = args.Given("platform") ? args.Get("platform", null) : null;
+            if (Kind == "ios" && !appGiven && platform != "android")
+            {
+                args.Fallback("platform", "ios");
+                if (TargetValue("package") is string bundle) args.Fallback("package", bundle);
+                string device = TargetValue("device");
+                if (device != null) args.Fallback("device", device);
+                else args.Fallback("device", () => IosTools.Only(IosTools.From(args).Devices()));
+            }
+            if (Kind == "android" && !appGiven && platform != "ios")
             {
                 if (TargetValue("package") is string package) args.Fallback("package", package);
                 // 기기를 적지 않았으면 연결된 기기 하나를 쓴다. 기기를 쓰는 명령에서만 찾는다(adb를 부르는 것이 느리다)
@@ -264,7 +274,9 @@ namespace Qaplay.Runner
             }
 
             Console.WriteLine("settings file: " + settings.File + (settings.Exists ? "" : " (not there yet: everything below is a default)"));
-            string kind = args.Given("app") ? "pc" : args.Given("package") || args.Given("device") ? "android" : settings.Kind ?? "editor";
+            string kind = args.Given("app") ? "pc"
+                : args.Given("package") || args.Given("device") ? (args.Get("platform", "android") == "ios" ? "ios" : "android")
+                : settings.Kind ?? "editor";
             values["target"] = kind;
             Console.WriteLine("target: " + kind);
             if (kind == "pc")
@@ -287,6 +299,23 @@ namespace Qaplay.Runner
                         string installed = Adb.Run(Adb.Find(args.Get("adb", null)), "-s", device, "shell", "pm", "path", package);
                         if (!installed.Contains("package:")) problems.Add("the app " + package + " is not installed on " + device);
                     }
+                }
+                catch (Exception e) when (e is UsageException || e is IOException)
+                {
+                    values["device"] = new Dictionary<string, object> { ["value"] = null, ["from"] = "settings" };
+                    problems.Add(e.Message);
+                }
+            }
+            if (kind == "ios")
+            {
+                Show("package", "package", null);
+                if (args.Get("package", null) == null) problems.Add("the app's bundle ID is not set (target.package)");
+                try
+                {
+                    Show("device", "device", null);
+                    string device = args.Get("device", null), bundle = args.Get("package", null);
+                    if (device != null && bundle != null && !IosTools.From(args).Installed(device, bundle))
+                        problems.Add("the app " + bundle + " is not installed on " + device);
                 }
                 catch (Exception e) when (e is UsageException || e is IOException)
                 {

@@ -339,7 +339,7 @@ requirements.md의 "개발 순서 (안)"과 다른 점은 두 가지다.
 
 - 빌드에서는 `Time.unscaledDeltaTime`으로 끊김을 잴 수 없다. 화면 주사율에 맞춰 다듬어진 값이 나온다. Windows 빌드에서 0.15초 멈춘 프레임이 Mono는 50ms, IL2CPP는 16.67ms로 나왔고, 가만히 둔 화면은 모든 프레임이 정확히 16.67ms였다. 에디터에서는 그대로 나와서 PlayMode 테스트만으로는 드러나지 않았다. 프레임 사이의 실제 시각(`Time.realtimeSinceStartupAsDouble`)을 직접 빼도록 고친 뒤 161~167ms로 잡혔다
 
-플랫폼별 지표 지원 표 (잰 것만 적는다. 모두 Development 빌드가 아닌 빌드에서 쟀고, 지금까지 Development 빌드에서만 되는 지표는 없다. iOS는 10단계에서 채운다)
+플랫폼별 지표 지원 표 (잰 것만 적는다. 모두 Development 빌드가 아닌 빌드에서 쟀고, 지금까지 Development 빌드에서만 되는 지표는 없다. iOS는 Mac에서 잰 뒤 채운다: 러너가 재는 네 줄은 iOS에서 안 된다, 10단계 조각 5)
 
 | 지표 | 재는 쪽 | 에디터 | Windows Mono | Windows IL2CPP | Android IL2CPP |
 |---|---|---|---|---|---|
@@ -402,7 +402,7 @@ requirements.md의 "개발 순서 (안)"과 다른 점은 두 가지다.
 - 배터리 소모량의 판정
 - 측정 결과를 리포트에 넣고 빌드 사이의 추이를 견주는 것(9단계). 지금은 러너의 출력, `--json`, 누수 검사의 CSV까지다
 - 사전 검증(`check`)이 `mock`의 이름을 보는 것
-- OS 다이얼로그 처리를 끄는 옵션, iOS에서의 처리(10단계)
+- OS 다이얼로그 처리를 끄는 옵션. iOS는 미리 막을 방법이 없어 사람이 한 번 누른다(10단계 조각 5)
 - 실제 SDK 검증(스토어 테스트 계정으로 OS의 화면을 누르는 것)
 
 ### 8단계: 시각 검증
@@ -658,7 +658,7 @@ requirements.md의 "개발 순서 (안)"과 다른 점은 두 가지다.
 2. UI Toolkit: 배치 검사(넘침, 겹침), 사람의 조작 기록(제보의 재현 스텝, Rules 창), 이미지 잔상 (끝남, 아래)
 3. 설정에서 UI 시스템 고르기(게임 안의 에이전트가 읽는 설정) (끝남, 아래)
 4. 연결 방향 2차: 러너가 기다리고 게임이 접속한다(원격 기기, 클라우드 기기) (끝남, 아래)
-5. iOS: 실행 대상 하나를 더한다. USB 포워딩 도구를 정한다. Mac과 기기가 있어야 빌드하고 잴 수 있다
+5. iOS: 실행 대상 하나를 더한다. USB 포워딩 도구를 정한다. Mac과 기기가 있어야 빌드하고 잴 수 있다 (작성함. Mac과 기기에서의 확인이 남았다, 아래)
 
 이 단계에서 정한 것
 
@@ -740,13 +740,32 @@ UI 시스템 고르기(조각 3)
   - 먼저 떠 있는 게임(원격 기기처럼, 실행 인자 없이): 게임이 없을 때 러너는 `no game connected to port 27341 of this PC within 2 s (...)`로 끝났고(종료 코드 2), 게임을 띄운 뒤 `run`은 `qaplay: waiting for the game to connect to port 27341 of this PC (up to 20 s)`를 한 번 알리고 `3 rule(s): 2 passed, 0 flaky, 1 failed`(실패는 심어 둔 선물 연타), 러너를 다시 실행한 `values`와 10초 뒤의 `dump`도 붙었다
 - 미실측: 다른 기기에서 네트워크를 거쳐 접속하는 것(러너가 모든 주소에서 기다리는 경우와 Windows 방화벽의 허용 창. 확인은 모두 이 PC 안에서 했다), Android 기기와 에뮬레이터에서의 이 방향, 클라우드 기기 서비스, 설정 화면의 "연결 방향" 칸이 그려진 모습과 "토큰 만들기" 버튼
 
+iOS(조각 5, 2026-11-29. 상세는 [iOS 기기에서 돌리기](ios.md))
+
+- 사용자의 결정: 이 PC(Windows)에서는 작성만 하고, 확인은 나중에 Mac에서 한다
+- 실행 대상 `IosTarget`을 더했다(`runner/Ios.cs`). 기기가 어느 쪽인지는 `--platform ios`(설정의 `target.kind`가 `ios`)로 가른다. 주지 않으면 Android다. 앱의 이름과 기기는 Android와 같은 칸을 쓴다(`target.package`에 번들 ID, `target.device`에 UDID)
+- USB 포워딩 도구는 `iproxy`(libusbmuxd)로 정했다. 기기 목록과 앱 띄우기는 `xcrun devicectl`(Xcode 16 이상, iOS 17 이상의 기기)이다. 그래서 iOS는 Mac의 러너에서만 된다
+- 도구는 전략으로 뺐다(`IosTools`, 구현은 `XcodeTools` 하나). 대상은 도구가 무엇인지 모르고, 도구의 명령줄은 `XcodeTools`에만 있다. 다른 도구(pymobiledevice3, go-ios: Windows의 러너, iOS 16 이하)는 구현을 하나 더 만들면 된다. 고를 것이 하나뿐이라 설정에 고르는 칸은 아직 두지 않았다
+- `adb forward`와 달리 `iproxy`는 떠 있는 동안만 잇는다. 러너가 띄워 두고 끝날 때 함께 끝낸다
+- 앱은 `devicectl device process launch --terminate-existing --console`로 띄운다. 이 명령이 앱이 끝날 때까지 끝나지 않는 것을 써서, 명령이 끝났으면 앱이 죽은 것으로 본다. 앱이 찍는 말은 이 명령의 출력으로 받아 로그로 남긴다
+- 실행 인자는 주지 않는다(Android와 같다). 기기의 게임은 빌드에 든 설정대로 기다리거나 접속해 온다
+- Android와 다른 점: OS의 권한 창을 미리 막을 방법이 없다(사람이 한 번 누른다). OS의 지표(CPU, PSS, 발열, 배터리)를 밖에서 읽지 못한다. 실행이 끝난 뒤 앱이 기기에 남을 수 있다
+- 설정 화면: "게임을 어디서 돌릴지"에 iOS(번들 ID, 기기 목록). `qaplay devices --platform ios`, `qaplay settings`가 iOS의 기기와 앱을 본다
+
+검증(조각 5)
+
+- 러너 자체 검사(Windows, 가짜 도구와 가짜 게임): 대상 고르기, 포트는 한 번만 잇고 끊기면 다시 잇는지, 띄우고 에이전트의 답을 기다리는지, 도구가 끝나면 크래시로 보고 로그를 남기는지, 뜨지 못한 앱에 도구의 말을 싣는지, `devicectl`의 기기 목록(JSON) 읽기, 설정의 `ios`. 띄워 둔 도구의 프로세스(`ToolProcess`)는 실제 프로세스로 검사했다
+- 일부러 망가뜨려 보기: 포트를 매번 다시 잇게 바꾸니 자체 검사가 `the port is forwarded once`로 실패했다
+- Windows에서 iOS 명령은 무엇이 없는지 알리고 끝난다: `cannot run xcrun ... (iOS devices need a Mac with Xcode 16 or later)`
+- 미실측: 실제 Mac과 기기에서의 모든 것. `devicectl`과 `iproxy`의 명령 형식은 문서와 다른 도구의 소스로 확인했을 뿐 실행해 보지 않았다. 확인할 순서와 아직 모르는 것은 [iOS 기기에서 돌리기](ios.md) 5절에 있다. iOS 빌드, 설정 화면의 iOS 칸이 그려진 모습, macOS에서의 러너 자체 검사도 미실측이다
+
 ## 10단계 이후
 
 요약 표의 "끝났다는 기준"까지만 정해 둔다. 각 단계를 시작할 때 이 문서에 상세 절을 추가한다. 단계별로 그때 정해야 하는 [미정] 항목은 다음과 같다.
 
 | 단계 | 그때 정할 [미정] 항목 |
 |---|---|
-| 10 | iOS USB 포워딩 도구 |
+| 10 | iOS USB 포워딩 도구: `iproxy`로 정했다(조각 5) |
 
 ## 전제 점검 (2026-11-28)
 

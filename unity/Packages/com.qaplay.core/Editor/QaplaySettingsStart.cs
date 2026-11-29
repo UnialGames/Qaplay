@@ -23,8 +23,8 @@ namespace Qaplay.Editor
         {
             string text = page switch
             {
-                Page.Game => L("Where the game runs and how qaplay drives it: the QA build, the target (editor, PC build, Android), the rules folders and the timing.",
-                    "게임을 어디서 돌리고 qaplay가 어떻게 다룰지 정합니다: QA 빌드, 실행 대상(에디터, PC 빌드, Android), 규칙 폴더, 실행 값."),
+                Page.Game => L("Where the game runs and how qaplay drives it: the QA build, the target (editor, PC build, Android, iOS), the rules folders and the timing.",
+                    "게임을 어디서 돌리고 qaplay가 어떻게 다룰지 정합니다: QA 빌드, 실행 대상(에디터, PC 빌드, Android, iOS), 규칙 폴더, 실행 값."),
                 Page.Sheet => L("Optional. Connect the sheet where your team writes test cases: qaplay run writes each test case's latest result and a summary there.",
                     "골라서 씁니다. 팀이 TC를 적는 시트를 이으면 qaplay run이 TC마다의 최신 결과와 요약을 거기에 적습니다."),
                 Page.Reports => L("Every run is kept as a report (results, numbers, failed screens, game log): where, for how long, and the dashboard to look at them.",
@@ -95,21 +95,24 @@ namespace Qaplay.Editor
             Dictionary<string, object> target = Part(m_Settings, "target");
             string kind = Text(target, "kind");
             if (kind.Length == 0) kind = "editor";
-            NamedBuildTarget platform = kind == "android" ? NamedBuildTarget.Android : NamedBuildTarget.Standalone;
+            NamedBuildTarget platform = kind == "android" ? NamedBuildTarget.Android : kind == "ios" ? NamedBuildTarget.iOS : NamedBuildTarget.Standalone;
+            string platformName = kind == "pc" ? "PC" : kind == "ios" ? "iOS" : "Android";
             if (kind == "editor")
-                Row(Mark.Done, L("1. Where the game runs", "1. 게임을 어디서 돌릴지"), L("In this editor (Play). For a PC build or Android, choose it here.", "이 에디터(Play). PC 빌드나 Android는 여기서 고릅니다."), () => Show(Page.Game));
+                Row(Mark.Done, L("1. Where the game runs", "1. 게임을 어디서 돌릴지"), L("In this editor (Play). For a PC build, Android or iOS, choose it here.", "이 에디터(Play). PC 빌드, Android, iOS는 여기서 고릅니다."), () => Show(Page.Game));
             else
             {
                 string missing = kind == "pc"
                     ? Text(target, "app").Length == 0 ? L("Pick the PC build to start (.exe).", "띄울 PC 빌드(.exe)를 고르세요.")
                     : !File.Exists(Path.Combine(ProjectFolder, Text(target, "app"))) ? L("The PC build is not there: ", "PC 빌드가 없습니다: ") + Text(target, "app") : null
-                    : Text(target, "package").Length == 0 ? L("Give the app's package name.", "앱의 패키지 이름을 적으세요.") : null;
-                string what = kind == "pc" ? L("PC build: ", "PC 빌드: ") + Text(target, "app") : "Android: " + Text(target, "package");
+                    : Text(target, "package").Length == 0
+                        ? kind == "ios" ? L("Give the app's bundle ID.", "앱의 번들 ID를 적으세요.") : L("Give the app's package name.", "앱의 패키지 이름을 적으세요.")
+                        : null;
+                string what = kind == "pc" ? L("PC build: ", "PC 빌드: ") + Text(target, "app") : platformName + ": " + Text(target, "package");
                 Row(missing == null ? Mark.Done : Mark.Todo, L("1. Where the game runs", "1. 게임을 어디서 돌릴지"), missing ?? what, () => Show(Page.Game));
                 bool qa = QaBuild(platform);
                 Row(qa ? Mark.Done : Mark.Todo, L("1. QA build", "1. QA 빌드"),
-                    qa ? L("On for ", "켜짐: ") + (kind == "pc" ? "PC" : "Android") + L(". Turn it off before a release build.", ". 출시 빌드 전에는 끕니다.")
-                       : L("Off for ", "꺼짐: ") + (kind == "pc" ? "PC" : "Android") + L(". The build needs the agent: turn it on, then build.", ". 빌드에 에이전트가 들어가야 합니다: 켜고 빌드하세요."),
+                    qa ? L("On for ", "켜짐: ") + platformName + L(". Turn it off before a release build.", ". 출시 빌드 전에는 끕니다.")
+                       : L("Off for ", "꺼짐: ") + platformName + L(". The build needs the agent: turn it on, then build.", ". 빌드에 에이전트가 들어가야 합니다: 켜고 빌드하세요."),
                     () => Show(Page.Game));
             }
             var rules = new List<string>();
@@ -155,8 +158,8 @@ namespace Qaplay.Editor
             EditorGUILayout.Space(8);
             using (new EditorGUI.DisabledScope(runner == null))
                 if (GUILayout.Button(L("Check the settings with the runner", "러너로 설정 확인"), GUILayout.Height(26))) Check();
-            Hint(L("The runner reads the settings as qaplay run would: the rules folders, the PC build file, the Android device and app.",
-                "러너가 qaplay run과 같게 읽어 확인합니다: 규칙 폴더, PC 빌드 파일, Android 기기와 앱."));
+            Hint(L("The runner reads the settings as qaplay run would: the rules folders, the PC build file, the Android or iOS device and app.",
+                "러너가 qaplay run과 같게 읽어 확인합니다: 규칙 폴더, PC 빌드 파일, Android나 iOS의 기기와 앱."));
             if (m_Checked != null)
             {
                 var problems = (List<object>)m_Checked["problems"];

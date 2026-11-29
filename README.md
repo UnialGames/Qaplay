@@ -41,16 +41,16 @@ runner/bin/Release/net10.0/qaplay run unity/Assets/Sample/Rules/shop.yaml
 | `qaplay device --seconds 10` | OS에서만 알 수 있는 기기 지표를 보여 준다: CPU 사용률, 그리고 Android에서는 PSS, 발열 단계, 배터리. `--device`(Android)나 `--app`(PC 빌드)이 있어야 한다. 규칙의 `assertDevice`에 적을 예산을 정할 때 본다 |
 | `qaplay serve -- python 스크립트.py` | Python 스크립트를 실행한다. 러너가 게임과의 사이를 중계한다 |
 | `qaplay bugs ...` | 버그 리포트. 게임에서 건 제보(F12, 세 손가락 1초)를 가져오고(`pull`), 고치고(`set`), 회귀 규칙으로 만들고(`promote`), 고쳐졌는지 확인한다(`verify`) |
-| `qaplay devices` | 연결된 Android 기기를 보여 준다. 다른 명령에 `--device 시리얼`을 붙이면 그 기기에 붙는다 |
+| `qaplay devices` | 연결된 Android 기기를 보여 준다. 다른 명령에 `--device 시리얼`을 붙이면 그 기기에 붙는다. `--platform ios`를 붙이면 iOS 기기다(Mac에서) |
 
-- 게임에서 C# 예외, 크래시, 프리징이 나면 그 규칙은 실패다(`exception`, `crash`, `freeze`). `--app 게임.exe`(PC 빌드)나 `--device 시리얼 --package 패키지`(Android)로 러너가 게임을 직접 띄우게 하면, 죽거나 멈춘 게임의 로그를 남기고 다시 띄워 남은 규칙을 이어 간다
+- 게임에서 C# 예외, 크래시, 프리징이 나면 그 규칙은 실패다(`exception`, `crash`, `freeze`). `--app 게임.exe`(PC 빌드)나 `--device 시리얼 --package 패키지`(Android), `--platform ios --device UDID --package 번들ID`(iOS, Mac에서)로 러너가 게임을 직접 띄우게 하면, 죽거나 멈춘 게임의 로그를 남기고 다시 띄워 남은 규칙을 이어 간다
 - Android에서 OS가 띄우는 창(권한 팝업, 전체 화면 앱의 첫 실행 안내)은 게임 밖이라 누를 수 없고, 떠 있는 동안 게임이 멈춰 러너가 붙지 못한다. 러너가 앱을 직접 띄울 때(`--package`)는 뜨지 않게 미리 처리한다: 앱이 요청한 권한을 미리 주고(`pm grant`), 첫 실행 안내를 본 것으로 해 둔다. 기기의 그 설정과 앱의 권한은 바뀐 채로 남으므로 QA용 기기에서 쓴다
   - 떠 있는 앱에 붙기만 하는 경우(`--package` 없이 `--device`만)에는 처리하지 않는다. 그때는 창을 직접 닫아 두거나 `adb shell settings put secure immersive_mode_confirmations confirmed`와 `adb shell pm grant 패키지 권한`을 먼저 실행한다
   - 미리 처리할 수 없는 창(스토어 결제, 계정 선택 등)이 뜨면 러너는 게임에 닿지 못해 실패한다(종료 코드 2)
 - CI에서 돌리는 방법은 [CI에서 돌리기](docs/ci.md)에 있다. GitHub Actions의 자체 러너(기기가 연결된 빌드 서버)용 워크플로 예시가 `samples/ci/github-actions/qa.yml`에 있다. 러너는 GitHub Actions 안에서 돌면 작업 요약에 규칙마다의 결과를 적는다
 - 종료 코드: 0은 모두 통과(다시 돌려 통과한 "불안정" 포함), 1은 실패가 있음, 2는 사용법이 틀렸거나 게임에 닿지 못함
 - 규칙 파일을 쓰는 법은 [규칙 파일 명세](docs/rules.md)에 있다. 에디터의 `qaplay > Rules` 창에서 조작을 기록해 만들 수도 있다
-- 이 프로젝트를 어떻게 테스트할지는 에디터의 **Project Settings > qaplay**(메뉴 `qaplay > Settings...`)에서 정한다: QA 빌드 켜기, 게임을 어디서 돌릴지(에디터, PC 빌드, Android), 규칙 폴더, 다시 돌리는 횟수 같은 값, 기록을 둘 폴더, TC 시트. 값은 프로젝트의 `qaplay.json`에 들어가고 러너가 그 파일을 읽는다. 명령줄에 준 값이 먼저다([프로젝트 설정](docs/settings.md))
+- 이 프로젝트를 어떻게 테스트할지는 에디터의 **Project Settings > qaplay**(메뉴 `qaplay > Settings...`)에서 정한다: QA 빌드 켜기, 게임을 어디서 돌릴지(에디터, PC 빌드, Android, iOS), 규칙 폴더, 다시 돌리는 횟수 같은 값, 기록을 둘 폴더, TC 시트. 값은 프로젝트의 `qaplay.json`에 들어가고 러너가 그 파일을 읽는다. 명령줄에 준 값이 먼저다([프로젝트 설정](docs/settings.md))
 - TC 시트는 같은 화면의 "TC 시트"에서 잇는다. 시트의 종류(Google Sheets, Excel 파일, CSV 파일)를 고르고 안내를 따라가면 된다. Google Sheets는 키를 받는 방법을 단계별로 안내하고, 파일은 고르거나 새로 만든다([시트 연동](docs/sheet.md) 6절)
 - 화면 배치 검사(`assertLayout`)로 그 화면의 글자가 자기 칸에 다 들어가는지, 버튼과 글자가 서로 겹치지 않는지 확인한다. 번역문이 길어지거나 화면이 좁아져 생기는 문제를 잡는다
 - 이미지 잔상 검사(`assertGhosting`)로 늦게 불러오는 이미지가 새 그림이 오기 전에 이전 그림을 보여 주는지 확인한다. 게임 코드의 불러오는 자리에 `ImageLoads.Started`와 `ImageLoads.Finished` 두 줄을 넣어 둔다
@@ -83,6 +83,7 @@ with qaplay.connect() as game:
 - [시트 연동](docs/sheet.md)
 - [실행 리포트](docs/reports.md)
 - [CI에서 돌리기](docs/ci.md)
+- [iOS 기기에서 돌리기](docs/ios.md) (작성만 했고 Mac과 기기에서는 아직 확인하지 않았다)
 - [AI 도구용 안내](unity/Packages/com.qaplay.core/Documentation~/ai-guide.md)
 - [Mock 연결 안내](unity/Packages/com.qaplay.core/Documentation~/mock-guide.md)
 

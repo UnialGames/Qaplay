@@ -47,7 +47,7 @@ namespace Qaplay.Runner
             "                      messages go to stderr\n" +
             "  qaplay serve [--listen PORT] [-- command...]\n" +
             "                                       relay for Python scripts; with a command, run it and exit with its code\n" +
-            "  qaplay devices                       list Android devices\n" +
+            "  qaplay devices [--platform ios]      list Android devices, or iOS devices (on a Mac)\n" +
             "  qaplay token [new]                   the token a game shows when it connects to the runner (--connect-from game): is there one,\n" +
             "                                       or make a new one (kept in the user folder, never in the settings file; CI: QAPLAY_TOKEN)\n" +
             "  qaplay bugs ...                      bug reports: pull, report, list, show, set, delete, promote, verify (run: qaplay bugs)\n" +
@@ -63,10 +63,13 @@ namespace Qaplay.Runner
             "                                       cannot be reached over USB. The game is built with connect.from, host and port in the settings.\n" +
             "                                       Without a token only a game on this PC is let in (qaplay token)\n" +
             "  [--device SERIAL] [--adb PATH]       Android: forward the port to this device first (settings: the one connected)\n" +
+            "  [--platform ios] [--device UDID] [--iproxy PATH]\n" +
+            "                                       iOS (on a Mac with Xcode 16 or later and iproxy; the device runs iOS 17 or later):\n" +
+            "                                       forward the port to this device over USB first\n" +
             "  [--freeze-seconds N]                 a game whose frames stop for N seconds is frozen (default 10)\n" +
             "let the runner start the game, so it can restart it after a crash or a freeze (run, serve):\n" +
             "  [--app GAME.EXE] [--app-args \"...\"]  a PC build\n" +
-            "  [--package NAME]                     an Android app on --device\n" +
+            "  [--package NAME]                     an Android app on --device, or with --platform ios the bundle ID of an iOS app\n" +
             "  [--artifacts DIR]                    where game logs are saved (default qaplay-artifacts)\n" +
             "  [--launch-seconds N]                 how long to wait for the game to answer after starting it (default 60)\n" +
             "a C# exception, a crash or a freeze fails the rule and is never rerun\n" +
@@ -582,7 +585,10 @@ namespace Qaplay.Runner
 
         static int Devices(Args args)
         {
-            List<Adb.Device> devices = Adb.Parse(Adb.Run(Adb.Find(args.Get("adb", null)), "devices", "-l"));
+            // iOS 기기도 같은 모양으로 낸다(시리얼 자리에 UDID, 모델 자리에 기기의 이름, 쓸 수 있으면 state가 device). 설정 화면이 같은 코드로 읽는다
+            List<Adb.Device> devices = args.Get("platform", "android") == "ios"
+                ? IosTools.From(args).Devices().ConvertAll(d => new Adb.Device { serial = d.udid, state = d.ready ? "device" : d.state, model = d.name })
+                : Adb.Parse(Adb.Run(Adb.Find(args.Get("adb", null)), "devices", "-l"));
             if (devices.Count == 0) Console.WriteLine("no devices");
             foreach (Adb.Device device in devices)
                 Console.WriteLine(device.serial + "\t" + device.state + "\t" + device.model);
@@ -623,7 +629,7 @@ namespace Qaplay.Runner
             "host", "port", "device", "adb", "retries", "junit", "listen", "app", "app-args", "package", "artifacts", "freeze-seconds", "seconds",
             "bugs", "title", "description", "status", "severity", "priority", "to", "exceptions", "reason", "screenshot", "sheet", "reports",
             "spreadsheet", "credentials", "tab", "lang", "rules", "tc-column", "content-column", "expected-column", "type", "file",
-            "settings", "launch-seconds", "connect-from", "connect-port", "issue-kind", "issue-path", "issue-other-path", "site", "email", "project", "issue-type",
+            "settings", "launch-seconds", "connect-from", "connect-port", "platform", "iproxy", "issue-kind", "issue-path", "issue-other-path", "site", "email", "project", "issue-type",
         };
 
         public readonly string Command;

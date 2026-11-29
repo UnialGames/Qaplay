@@ -70,7 +70,7 @@ namespace Qaplay.Runner
                 // 오타와 틀린 값은 읽을 때 알린다
                 foreach (string bad in new[]
                          {
-                             "{\"rule\": [\"Assets\"]}", "{\"target\": {\"kind\": \"ios\"}}", "{\"target\": {\"packge\": \"x\"}}", "{\"run\": {\"retries\": -1}}",
+                             "{\"rule\": [\"Assets\"]}", "{\"target\": {\"kind\": \"console\"}}", "{\"target\": {\"packge\": \"x\"}}", "{\"run\": {\"retries\": -1}}",
                              "{\"run\": {\"retries\": 1.5}}", "{\"run\": {\"retry\": 1}}", "{\"rules\": \"Assets\"}", "{\"reports\": 3}", "[1, 2]",
                              "{\"bugReport\": {\"fingers\": 1}}", "{\"bugReport\": {\"seconds\": 0}}", "{\"bugReport\": {\"hotkey\": \"F12\"}}", "{\"bugReport\": {\"key\": 12}}",
                              "{\"dashboard\": {\"lang\": \"fr\"}}", "{\"retention\": {\"passed\": -1}}",

@@ -9,13 +9,13 @@ using System.Threading;
 namespace Qaplay.Runner
 {
     /// <summary>
-    /// 게임이 어디서 도는지(전략): 에디터의 Play나 이미 떠 있는 게임(붙기만 한다), 러너가 띄우는 PC 빌드, Android 기기.
+    /// 게임이 어디서 도는지(전략): 에디터의 Play나 이미 떠 있는 게임(붙기만 한다), 러너가 띄우는 PC 빌드, Android 기기, iOS 기기(Ios.cs).
     /// 러너는 이것을 통해 게임에 닿고(연결 준비), 띄우고, 죽거나 멈춘 게임의 로그를 챙겨 다시 띄우고, OS에서만 알 수 있는 지표를 읽는다.
-    /// 쓰는 쪽(실행, 기기 지표, Python 중계)은 어느 것인지 모른다. 새 대상(iOS 등)은 이것을 하나 더 만들어 From에 넣는다.
+    /// 쓰는 쪽(실행, 기기 지표, Python 중계)은 어느 것인지 모른다. 새 대상은 이것을 하나 더 만들어 From에 넣는다.
     /// </summary>
     abstract class GameTarget
     {
-        /// <summary>사람에게 보여 줄 대상의 종류: editor, pc, android.</summary>
+        /// <summary>사람에게 보여 줄 대상의 종류: editor, pc, android, ios.</summary>
         public abstract string Kind { get; }
 
         /// <summary>러너가 게임을 띄우고, 죽거나 멈추면 다시 띄울 수 있는지. 붙기만 하는 대상은 아니다.</summary>
@@ -56,8 +56,12 @@ namespace Qaplay.Runner
             var launch = new Launching(args, link, connect);
             // 빌드 파일이 있는지는 띄울 때 본다: 이미 떠 있는 빌드에 붙기만 하는 명령(dump 등)은 그 파일이 없어도 된다
             if (path != null) return new PcBuildTarget(path, args.Get("app-args", ""), launch);
+            // 기기가 어느 쪽인지는 --platform으로 가른다(설정의 target.kind가 ios이면 ios). 주지 않으면 Android다
+            string platform = args.Get("platform", "android");
+            if (platform != "android" && platform != "ios") throw new UsageException("--platform must be android or ios");
             string device = args.Get("device", null);
             if (package != null && device == null) throw new UsageException("--package needs --device");
+            if (device != null && platform == "ios") return new IosTarget(IosTools.From(args), device, package, launch);
             if (device != null) return new AndroidTarget(Adb.Find(args.Get("adb", null)), device, package, launch);
             return new AttachedTarget();
         }

@@ -38,7 +38,7 @@ namespace Qaplay.Editor
         static readonly Dictionary<Page, string[]> Keywords = new Dictionary<Page, string[]>
         {
             [Page.Start] = new[] { "qaplay", "QA", "setup", "시작" },
-            [Page.Game] = new[] { "QAPLAY", "QA build", "Android", "device", "PC build", "rules", "retries", "port", "uGUI", "UI Toolkit", "connection", "token", "remote" },
+            [Page.Game] = new[] { "QAPLAY", "QA build", "Android", "iOS", "device", "PC build", "rules", "retries", "port", "uGUI", "UI Toolkit", "connection", "token", "remote" },
             [Page.Sheet] = new[] { "sheet", "Google Sheets", "Excel", "CSV", "TC" },
             [Page.Reports] = new[] { "reports", "retention", "dashboard", "trend" },
             [Page.Bugs] = new[] { "bugs", "F12", "Jira", "issue", "report" },
@@ -48,7 +48,7 @@ namespace Qaplay.Editor
         /// <summary>그 페이지를 연다(시작하기 목록의 "설정하기" 버튼 등).</summary>
         static void Show(Page page) => SettingsService.OpenProjectSettings(PathOf(page));
 
-        static readonly string[] Kinds = { "editor", "pc", "android" };
+        static readonly string[] Kinds = { "editor", "pc", "android", "ios" };
 
         readonly SheetSetupView m_Sheet = new SheetSetupView();
         readonly IssueSetupView m_IssueSetup = new IssueSetupView();
@@ -218,11 +218,14 @@ namespace Qaplay.Editor
             Dictionary<string, object> target = Part(m_Settings, "target");
             string kind = Text(target, "kind");
             int index = Mathf.Max(0, Array.IndexOf(Kinds, kind.Length == 0 ? "editor" : kind));
-            int picked = GUILayout.Toolbar(index, new[] { L("Editor (Play)", "에디터(Play)"), L("PC build", "PC 빌드"), "Android" }, GUILayout.Height(24));
+            int picked = GUILayout.Toolbar(index, new[] { L("Editor (Play)", "에디터(Play)"), L("PC build", "PC 빌드"), "Android", "iOS" }, GUILayout.Height(24));
             if (picked != index)
             {
                 Change(json => Section(json, "target")["kind"] = Kinds[picked]);
-                if (Kinds[picked] == "android" && m_Devices == null) RefreshDevices();
+                // 기기 목록은 플랫폼마다 다르다: 바꾸면 다시 찾는다
+                m_Devices = null;
+                m_DevicesError = null;
+                if (Kinds[picked] == "android" || Kinds[picked] == "ios") RefreshDevices(Kinds[picked]);
                 return;
             }
 
@@ -271,13 +274,35 @@ namespace Qaplay.Editor
                             GUI.FocusControl(null);
                         }
                     }
-                    DrawDevice(target);
+                    DrawDevice(target, "android");
+                    break;
+                }
+                case "ios":
+                {
+                    Hint(L("Needs a Mac with Xcode 16 or later and iproxy (brew install libimobiledevice), and a device with iOS 17 or later connected by cable. "
+                           + "The runner installs nothing: install the QA build first (Xcode). It starts the app, and starts it again after a crash or a freeze. "
+                           + "A permission prompt of iOS cannot be answered by the runner: answer it once by hand.",
+                        "Xcode 16 이상과 iproxy(brew install libimobiledevice)가 있는 Mac, 케이블로 연결한 iOS 17 이상의 기기가 필요합니다. "
+                        + "러너는 설치하지 않습니다: QA 빌드를 먼저 설치하세요(Xcode). 러너가 앱을 띄우고, 죽거나 멈추면 다시 띄웁니다. "
+                        + "iOS가 띄우는 권한 창은 러너가 누를 수 없습니다: 처음 한 번 직접 눌러 두세요."));
+                    using (new EditorGUILayout.HorizontalScope())
+                    {
+                        string bundle = EditorGUILayout.DelayedTextField(L("App's bundle ID", "앱의 번들 ID"), Text(target, "package"));
+                        if (bundle != Text(target, "package")) Change(json => Section(json, "target")["package"] = bundle.Trim());
+                        string own = PlayerSettings.GetApplicationIdentifier(NamedBuildTarget.iOS);
+                        if (GUILayout.Button(L("This project's", "이 프로젝트의 것"), GUILayout.Width(120)))
+                        {
+                            Change(json => Section(json, "target")["package"] = own);
+                            GUI.FocusControl(null);
+                        }
+                    }
+                    DrawDevice(target, "ios");
                     break;
                 }
             }
         }
 
-        void DrawDevice(Dictionary<string, object> target)
+        void DrawDevice(Dictionary<string, object> target, string platform)
         {
             string device = Text(target, "device");
             var options = new List<string> { L("The one connected (pick it each time)", "연결된 기기 하나(실행할 때마다 찾음)") };
@@ -288,17 +313,18 @@ namespace Qaplay.Editor
                 int index = device.Length == 0 ? 0 : options.IndexOf(device);
                 int picked = EditorGUILayout.Popup(L("Device", "기기"), index, options.ToArray());
                 if (picked != index) Change(json => Section(json, "target")["device"] = picked == 0 ? "" : options[picked]);
-                if (GUILayout.Button(L("Refresh", "새로고침"), GUILayout.Width(90))) RefreshDevices();
+                if (GUILayout.Button(L("Refresh", "새로고침"), GUILayout.Width(90))) RefreshDevices(platform);
             }
             Hint(L("Leave it on \"the one connected\" when each PC has its own device: the settings file is shared by the team.",
                 "PC마다 기기가 다르면 \"연결된 기기 하나\"로 두세요: 설정 파일은 팀이 함께 씁니다."));
             if (m_DevicesError != null) EditorGUILayout.HelpBox(m_DevicesError, MessageType.Warning);
         }
 
-        void RefreshDevices()
+        void RefreshDevices(string platform)
         {
+            bool ios = platform == "ios";
             m_DevicesError = null;
-            QaplayRunner.Result result = Call(L("Looking for devices...", "기기를 찾는 중..."), "devices", "--json");
+            QaplayRunner.Result result = Call(L("Looking for devices...", "기기를 찾는 중..."), "devices", "--platform", platform, "--json");
             if (result.json == null)
             {
                 m_Devices = new List<string>();
@@ -312,9 +338,13 @@ namespace Qaplay.Editor
                 m_Devices.Add((string)device["serial"]);
                 if (!"device".Equals(device["state"]))
                     m_DevicesError = device["serial"] + ": " + device["state"]
-                                     + L(" (unlock it and allow USB debugging)", " (기기의 잠금을 풀고 USB 디버깅을 허용하세요)");
+                                     + (ios ? L(" (unlock it and trust this Mac)", " (기기의 잠금을 풀고 이 Mac을 신뢰하세요)")
+                                            : L(" (unlock it and allow USB debugging)", " (기기의 잠금을 풀고 USB 디버깅을 허용하세요)"));
             }
-            if (m_Devices.Count == 0) m_DevicesError = L("No device is connected. Connect one with USB debugging on, or start the emulator.", "연결된 기기가 없습니다. USB 디버깅을 켠 기기를 연결하거나 에뮬레이터를 띄우세요.");
+            if (m_Devices.Count == 0)
+                m_DevicesError = ios
+                    ? L("No device is connected. Connect one with a cable, unlock it and trust this Mac.", "연결된 기기가 없습니다. 케이블로 연결하고, 잠금을 풀고, 이 Mac을 신뢰하세요.")
+                    : L("No device is connected. Connect one with USB debugging on, or start the emulator.", "연결된 기기가 없습니다. USB 디버깅을 켠 기기를 연결하거나 에뮬레이터를 띄우세요.");
         }
 
         // ---- 규칙 폴더 ----
