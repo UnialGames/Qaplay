@@ -48,6 +48,8 @@ namespace Qaplay.Runner
             "  qaplay serve [--listen PORT] [-- command...]\n" +
             "                                       relay for Python scripts; with a command, run it and exit with its code\n" +
             "  qaplay devices                       list Android devices\n" +
+            "  qaplay token [new]                   the token a game shows when it connects to the runner (--connect-from game): is there one,\n" +
+            "                                       or make a new one (kept in the user folder, never in the settings file; CI: QAPLAY_TOKEN)\n" +
             "  qaplay bugs ...                      bug reports: pull, report, list, show, set, delete, promote, verify (run: qaplay bugs)\n" +
             "      run registers exceptions, crashes and freezes as bugs in --bugs DIR (default qaplay-bugs; \"off\" to disable),\n" +
             "      and sends them to the issue tracker of the settings (issues: Jira with the Jira module)\n" +
@@ -56,6 +58,10 @@ namespace Qaplay.Runner
             "  A value given on the command line wins over the file.\n" +
             "connection options (run, check, dump, values, serve):\n" +
             "  [--host HOST] [--port PORT]          where the game listens (default 127.0.0.1:27275)\n" +
+            "  [--connect-from game] [--connect-port PORT]\n" +
+            "                                       wait for the game to connect to this PC instead (default port 27277): for devices that\n" +
+            "                                       cannot be reached over USB. The game is built with connect.from, host and port in the settings.\n" +
+            "                                       Without a token only a game on this PC is let in (qaplay token)\n" +
             "  [--device SERIAL] [--adb PATH]       Android: forward the port to this device first (settings: the one connected)\n" +
             "  [--freeze-seconds N]                 a game whose frames stop for N seconds is frozen (default 10)\n" +
             "let the runner start the game, so it can restart it after a crash or a freeze (run, serve):\n" +
@@ -91,7 +97,7 @@ namespace Qaplay.Runner
                 IssueTrackers trackers = IssueTrackers.Installed(modules);
                 if (args.Json)
                 {
-                    string[] json = { "run", "check", "dump", "values", "tc", "reports", "layout", "exceptions", "mocks", "memory", "frames", "device", "devices", "settings", "modules", "bugs" };
+                    string[] json = { "run", "check", "dump", "values", "tc", "reports", "layout", "exceptions", "mocks", "memory", "frames", "device", "devices", "settings", "modules", "bugs", "token" };
                     if (Array.IndexOf(json, args.Command) < 0)
                         throw new UsageException("--json is supported by " + string.Join(", ", json, 0, json.Length - 1) + " and " + json[json.Length - 1]);
                     // 기계가 읽는 결과만 표준 출력으로 내보낸다. 사람이 읽는 줄은 모두 표준 오류로 간다
@@ -116,6 +122,7 @@ namespace Qaplay.Runner
                     case "device": return Device(args);
                     case "serve": return Serve(args);
                     case "devices": return Devices(args);
+                    case "token": return GameToken.Command(args);
                     case "bugs": return BugCommands.Run(args, settings, trackers, modules);
                     default:
                         Console.Error.WriteLine(Usage);
@@ -174,7 +181,7 @@ namespace Qaplay.Runner
             int retries = args.Int("retries", 1);
             // 게임이 도는 곳(에디터, PC 빌드, Android). 띄운 게임의 에이전트가 답하는지는 그 대상을 거쳐 붙어 본다
             GameTarget target = null;
-            target = GameTarget.From(args, args.Int("port", AgentPort), () => Connect(args, target));
+            target = GameTarget.From(args, GameLink.From(args), () => Connect(args, target, true));
             BugStore bugs = BugStore.ForAutoReports(args);
             AgentClient client = null;
             info = null;
@@ -521,7 +528,7 @@ namespace Qaplay.Runner
         {
             int seconds = args.Int("seconds", 5);
             GameTarget target = null;
-            target = GameTarget.From(args, args.Int("port", AgentPort), () => Connect(args, target));
+            target = GameTarget.From(args, GameLink.From(args), () => Connect(args, target, true));
             try
             {
                 target.Launch();
@@ -551,15 +558,14 @@ namespace Qaplay.Runner
 
         static int Serve(Args args)
         {
-            string host = args.Get("host", "127.0.0.1");
-            int port = args.Int("port", AgentPort);
+            GameLink link = GameLink.From(args);
             GameTarget target = null;
-            target = GameTarget.From(args, port, () => Connect(args, target));
+            target = GameTarget.From(args, link, () => Connect(args, target, true));
             try
             {
-                target.Prepare(port);
                 target.Launch();
-                int code = Relay.Run(args.Int("listen", RelayPort), host, port, args.Rest);
+                // 스크립트의 접속마다 게임과의 연결을 하나씩 연다. 그 뒤로는 바이트를 그대로 옮긴다
+                int code = Relay.Run(args.Int("listen", RelayPort), () => link.Open(target, LaunchMs(args)), link.Where, args.Rest);
                 if (!target.HasExited) return code;
 
                 // 스크립트가 도는 동안 게임이 죽었다. 스크립트가 성공으로 끝났더라도 실패다
@@ -592,24 +598,16 @@ namespace Qaplay.Runner
         // ---- 연결 ----
 
         /// <summary>게임에 붙는다(띄우지는 않는다). 대상은 명령의 값과 프로젝트 설정에서 고른다.</summary>
-        internal static AgentClient Connect(Args args) => Connect(args, GameTarget.From(args, args.Int("port", AgentPort), null));
+        internal static AgentClient Connect(Args args) => Connect(args, GameTarget.From(args, GameLink.From(args), null));
 
-        // 러너는 항상 자기 쪽 포트로 접속한다. 그 포트가 게임에 닿게 하는 것은 대상이 한다(Android: 기기의 에이전트 포트로 잇는다)
-        internal static AgentClient Connect(Args args, GameTarget target)
-        {
-            string host = args.Get("host", "127.0.0.1");
-            int port = args.Int("port", AgentPort);
-            target.Prepare(port);
-            try
-            {
-                return new AgentClient(host, port, args.Int("freeze-seconds", 10) * 1000);
-            }
-            catch (SocketException e)
-            {
-                throw new IOException("cannot reach the game at " + host + ":" + port
-                                      + " (is it running, in Play mode or as a QA build?): " + e.Message);
-            }
-        }
+        static int LaunchMs(Args args) => args.Int("launch-seconds", 60) * 1000;
+
+        /// <summary>
+        /// 누가 접속을 거는지는 GameLink가 정하고(러너가 게임에, 또는 게임이 러너에), 이어진 뒤는 같다.
+        /// probing: 띄운 게임이 답하는지 되풀이해 보는 중이다. 게임이 접속해 오기를 오래 기다리지 않는다(그 사이에 게임이 끝났는지 봐야 한다).
+        /// </summary>
+        internal static AgentClient Connect(Args args, GameTarget target, bool probing = false) =>
+            new AgentClient(GameLink.From(args).Open(target, probing ? 1000 : LaunchMs(args)), args.Int("freeze-seconds", 10) * 1000);
     }
 
     sealed class UsageException : Exception
@@ -625,7 +623,7 @@ namespace Qaplay.Runner
             "host", "port", "device", "adb", "retries", "junit", "listen", "app", "app-args", "package", "artifacts", "freeze-seconds", "seconds",
             "bugs", "title", "description", "status", "severity", "priority", "to", "exceptions", "reason", "screenshot", "sheet", "reports",
             "spreadsheet", "credentials", "tab", "lang", "rules", "tc-column", "content-column", "expected-column", "type", "file",
-            "settings", "launch-seconds", "issue-kind", "issue-path", "issue-other-path", "site", "email", "project", "issue-type",
+            "settings", "launch-seconds", "connect-from", "connect-port", "issue-kind", "issue-path", "issue-other-path", "site", "email", "project", "issue-type",
         };
 
         public readonly string Command;

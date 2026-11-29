@@ -23,6 +23,8 @@ public class RunnerTests
     int m_ExitCode;
     string m_Output;   // 표준 출력과 표준 오류를 함께
     string m_Stdout;   // 표준 출력만
+    // 러너에 줄 환경 변수(테스트마다 비운다)
+    readonly Dictionary<string, string> m_Environment = new Dictionary<string, string>();
 
     [SetUp]
     public void FindRunner()
@@ -34,6 +36,7 @@ public class RunnerTests
         if (!File.Exists(m_Exe)) Assert.Ignore("runner is not built: dotnet build runner -c Release (" + m_Exe + ")");
 
         m_Server = AgentServer.Start(0);
+        m_Environment.Clear();
         m_Temp = Path.Combine(Application.temporaryCachePath, "qaplay-runner-tests-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(m_Temp);
     }
@@ -69,6 +72,7 @@ public class RunnerTests
         start.WorkingDirectory = m_Temp;
         start.EnvironmentVariables["PYTHONPATH"] = Path.Combine(m_Repo, "python");
         start.EnvironmentVariables["PYTHONIOENCODING"] = "utf-8";
+        foreach (KeyValuePair<string, string> variable in m_Environment) start.EnvironmentVariables[variable.Key] = variable.Value;
 
         var output = new StringBuilder();
         var stdout = new StringBuilder();
@@ -191,7 +195,7 @@ public class RunnerTests
         // --json을 받지 않는 명령. 받는 명령(devices)으로 해 보면 adb를 부른다
         yield return RunQaplay("serve", "--json");
         Assert.AreEqual(2, m_ExitCode, m_Output);
-        StringAssert.Contains("--json is supported by run, check, dump, values, tc, reports, layout, exceptions, mocks, memory, frames, device, devices, settings, modules and bugs", m_Output);
+        StringAssert.Contains("--json is supported by run, check, dump, values, tc, reports, layout, exceptions, mocks, memory, frames, device, devices, settings, modules, bugs and token", m_Output);
     }
 
     // 지금 쓰는 메모리를 보고(qaplay memory), 그 숫자로 예산을 적은 규칙을 돌린다
@@ -892,5 +896,106 @@ public class RunnerTests
         yield return RunQaplay("bugs", "report", "--title", "PC에서 건 제보", "--port", Port);
         Assert.AreEqual(0, m_ExitCode, m_Output);
         StringAssert.Contains("0002  PC에서 건 제보", m_Output);
+    }
+
+    // ---- 연결 방향 2차: 러너가 기다리고 게임이 접속한다 ----
+
+    // 이 PC에 토큰이 있으면 러너가 다른 기기의 접속까지 받으려고 모든 주소에서 기다린다(방화벽이 묻는다). 테스트는 토큰 없는 PC처럼 돌린다
+    AgentServer DialTheRunner(out string port)
+    {
+        var probe = new TcpListener(IPAddress.Loopback, 0);
+        probe.Start();
+        int free = ((IPEndPoint)probe.LocalEndpoint).Port;
+        probe.Stop();
+        port = free.ToString();
+        m_Environment["QAPLAY_HOME"] = Path.Combine(m_Temp, "home");
+        m_Environment["QAPLAY_TOKEN"] = "";
+        return AgentServer.Start(new DialLink("127.0.0.1", free, null));
+    }
+
+    [UnityTest]
+    public IEnumerator Run_WhenTheGameConnectsToTheRunner_RunsTheSameRules()
+    {
+        yield return FreshScreen();
+        AgentServer dialing = DialTheRunner(out string port);
+        try
+        {
+            // 규칙 둘: 둘째는 실패했다가 다시 돌린다. 연결은 처음 것 하나로 끝까지 간다
+            string failing = Write("failing.yaml", "- tapOn: { name: Nope, timeout: 300 }\n");
+            yield return RunQaplay("run", Path.Combine(Application.dataPath, "Sample", "Rules", "shop.yaml"), failing, "--connect-from", "game", "--connect-port", port);
+            Assert.AreEqual(1, m_ExitCode, m_Output);
+            StringAssert.Contains("2 rule(s): 1 passed, 0 flaky, 1 failed", m_Output);
+            StringAssert.Contains("not_found", m_Output);
+
+            // 러너가 끝난 뒤에도 게임은 다시 걸고 있다: 다음 실행이 그대로 붙는다
+            yield return RunQaplay("dump", "--connect-from", "game", "--connect-port", port);
+            Assert.AreEqual(0, m_ExitCode, m_Output);
+            StringAssert.Contains("shop.buy", m_Output);
+        }
+        finally
+        {
+            dialing.Stop();
+        }
+    }
+
+    [UnityTest]
+    public IEnumerator Run_WhenNoGameConnects_SaysWhatToCheck()
+    {
+        m_Environment["QAPLAY_HOME"] = Path.Combine(m_Temp, "home");
+        m_Environment["QAPLAY_TOKEN"] = "";
+        var probe = new TcpListener(IPAddress.Loopback, 0);
+        probe.Start();
+        string port = ((IPEndPoint)probe.LocalEndpoint).Port.ToString();
+        probe.Stop();
+        yield return RunQaplay("dump", "--connect-from", "game", "--connect-port", port, "--launch-seconds", "1");
+        Assert.AreEqual(2, m_ExitCode, m_Output);
+        StringAssert.Contains("no game connected to port " + port + " of this PC within 1 s", m_Output);
+    }
+
+    [UnityTest]
+    public IEnumerator Serve_WhenTheGameConnectsToTheRunner_RelaysThePythonScript()
+    {
+        yield return FreshScreen();
+        AgentServer dialing = DialTheRunner(out string port);
+        try
+        {
+            yield return RunQaplay("serve", "--listen", "0", "--connect-from", "game", "--connect-port", port, "--", "python", Path.Combine(m_Repo, "python", "examples", "shop.py"));
+            if (m_ExitCode == 2 && m_Output.Contains("cannot run python")) Assert.Ignore("python is not installed");
+            Assert.AreEqual(0, m_ExitCode, m_Output);
+        }
+        finally
+        {
+            dialing.Stop();
+        }
+    }
+
+    [UnityTest]
+    public IEnumerator Token_IsMadeInTheUserFolder_AndSettingsShowTheDirection()
+    {
+        m_Environment["QAPLAY_HOME"] = Path.Combine(m_Temp, "home");
+        m_Environment["QAPLAY_TOKEN"] = "";
+        yield return RunQaplay("token", "--json");
+        Assert.AreEqual(0, m_ExitCode, m_Output);
+        Assert.AreEqual(false, ((Dictionary<string, object>)Json.Parse(m_Stdout))["exists"]);
+        yield return RunQaplay("token", "new", "--json");
+        Assert.AreEqual(0, m_ExitCode, m_Output);
+        var made = (Dictionary<string, object>)Json.Parse(m_Stdout);
+        Assert.AreEqual(true, made["exists"]);
+        Assert.AreEqual("file", made["from"]);
+        string token = File.ReadAllText(Path.Combine(m_Temp, "home", "token")).Trim();
+        Assert.AreEqual(48, token.Length);
+        StringAssert.DoesNotContain(token, m_Output, "the token itself is not printed");
+
+        // 설정: 방향과, 토큰이 있는지
+        string settings = Write("qaplay.json", "{\"connect\": {\"from\": \"game\", \"host\": \"10.0.2.2\"}}");
+        yield return RunQaplay("settings", "--settings", settings);
+        StringAssert.Contains("connectFrom: game   (settings)", m_Output);
+        StringAssert.Contains("connectPort: 27277   (default)", m_Output);
+        StringAssert.Contains("token: set (other devices can connect)", m_Output);
+        // 토큰은 설정 파일에 두지 않는다
+        settings = Write("qaplay.json", "{\"connect\": {\"from\": \"game\", \"token\": \"" + token + "\"}}");
+        yield return RunQaplay("settings", "--settings", settings);
+        Assert.AreEqual(2, m_ExitCode, m_Output);
+        StringAssert.Contains("connect.token does not go in this file", m_Output);
     }
 }

@@ -16,7 +16,10 @@ namespace Qaplay
         public const string ResourceName = "qaplay-agent";
 
         /// <summary>에이전트가 읽는 부분. 빌드에는 이것만 들어간다(시트의 주소 같은 나머지는 게임에 넣지 않는다).</summary>
-        public static readonly string[] Keys = { "bugReport", "ui" };
+        public static readonly string[] Keys = { "bugReport", "ui", "connect" };
+
+        /// <summary>게임이 러너에 접속하는 방식에서 러너가 기다리는 포트의 기본값.</summary>
+        public const int RunnerPort = 27277;
 
         static Dictionary<string, object> s_Json;
         static bool s_Read;
@@ -59,6 +62,66 @@ namespace Qaplay
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         static void Forget() => Use(null);
+
+        /// <summary>
+        /// 설정의 connect: 게임이 러너에 접속하는 방식(from이 game)이면 러너의 주소. 러너가 게임에 접속하는 방식(적지 않았거나 runner)이면 null.
+        /// 틀리면 FormatException.
+        /// </summary>
+        public static (string host, int port)? Runner(Dictionary<string, object> settings)
+        {
+            if (settings == null || !settings.TryGetValue("connect", out object value)) return null;
+            var connect = value as Dictionary<string, object> ?? throw new FormatException("connect must be an object");
+            object from = connect.TryGetValue("from", out object f) ? f : "runner";
+            if (!"runner".Equals(from) && !"game".Equals(from)) throw new FormatException("connect.from must be runner or game");
+            string host = "127.0.0.1";
+            if (connect.TryGetValue("host", out object h))
+                host = h is string text && text.Trim().Length > 0 ? text.Trim() : throw new FormatException("connect.host must be an address (the PC of the runner, as the game reaches it)");
+            int port = RunnerPort;
+            if (connect.TryGetValue("port", out object p))
+                port = p is double number && number == Math.Floor(number) && number >= 1 && number <= 65535 ? (int)number : throw new FormatException("connect.port must be from 1 to 65535");
+            return "game".Equals(from) ? (host, port) : ((string, int)?)null;
+        }
+
+        /// <summary>
+        /// 이 PC의 접속 토큰을 두는 파일: 사용자 폴더의 .qaplay/token (환경 변수 QAPLAY_HOME으로 폴더를 바꾼다). 러너가 만든다(qaplay token new).
+        /// 설정 파일(저장소)에는 넣지 않는다.
+        /// </summary>
+        public static string TokenFile
+        {
+            get
+            {
+                string home = Environment.GetEnvironmentVariable("QAPLAY_HOME");
+                if (string.IsNullOrEmpty(home)) home = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".qaplay");
+                return Path.Combine(home, "token");
+            }
+        }
+
+        /// <summary>이 PC가 아는 토큰: 환경 변수 QAPLAY_TOKEN(CI), 그다음 TokenFile. 없으면 null. 에디터(Play와 빌드)가 쓴다.</summary>
+        public static string LocalToken()
+        {
+            string token = Environment.GetEnvironmentVariable("QAPLAY_TOKEN");
+            if (string.IsNullOrWhiteSpace(token) && File.Exists(TokenFile)) token = File.ReadAllText(TokenFile);
+            return string.IsNullOrWhiteSpace(token) ? null : token.Trim();
+        }
+
+        /// <summary>
+        /// 게임이 러너에 접속할 때 내보일 토큰. 없으면 null. 환경 변수 QAPLAY_TOKEN(러너가 띄운 PC 빌드), 에디터에서는 이 PC의 토큰 파일,
+        /// QA 빌드에서는 빌드할 때 넣은 것(connect.token).
+        /// </summary>
+        public static string Token
+        {
+            get
+            {
+#if UNITY_EDITOR
+                return LocalToken();
+#else
+                string token = Environment.GetEnvironmentVariable("QAPLAY_TOKEN");
+                if (string.IsNullOrWhiteSpace(token) && Json.TryGetValue("connect", out object connect) && connect is Dictionary<string, object> map
+                    && map.TryGetValue("token", out object baked)) token = baked as string;
+                return string.IsNullOrWhiteSpace(token) ? null : token.Trim();
+#endif
+            }
+        }
 
         /// <summary>
         /// 설정의 ui: 쓸 UI 어댑터의 이름들(ugui, uitk). 적지 않았으면 null(등록된 것 모두). 틀리면 FormatException.

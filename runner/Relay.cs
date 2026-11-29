@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
+using System.IO;
 using System.Net;
 using System.Net.Sockets;
 using System.Threading;
@@ -19,16 +20,18 @@ namespace Qaplay.Runner
         /// command가 있으면 그 명령을 실행하고 끝나면 그 종료 코드로 끝난다(접속할 포트는 환경 변수 QAPLAY_RUNNER_PORT).
         /// 없으면 멈출 때까지 중계만 한다.
         /// </summary>
-        public static int Run(int listenPort, string agentHost, int agentPort, List<string> command)
+        /// <param name="openGame">게임과의 연결 하나를 연다(스크립트의 접속마다 하나). 닿지 못하면 IOException.</param>
+        /// <param name="where">사람에게 보여 줄 말: 게임과 어디로 잇는지.</param>
+        public static int Run(int listenPort, Func<TcpClient> openGame, string where, List<string> command)
         {
             var listener = new TcpListener(IPAddress.Loopback, listenPort);
             listener.Start();
             int port = ((IPEndPoint)listener.LocalEndpoint).Port; // 0을 주면 운영체제가 고른 번호
-            new Thread(() => AcceptLoop(listener, agentHost, agentPort)) { IsBackground = true }.Start();
+            new Thread(() => AcceptLoop(listener, openGame)) { IsBackground = true }.Start();
 
             if (command.Count == 0)
             {
-                Console.WriteLine("relaying 127.0.0.1:" + port + " -> " + agentHost + ":" + agentPort + " (Ctrl+C to stop)");
+                Console.WriteLine("relaying 127.0.0.1:" + port + " -> " + where + " (Ctrl+C to stop)");
                 Thread.Sleep(Timeout.Infinite);
             }
 
@@ -47,25 +50,25 @@ namespace Qaplay.Runner
             }
         }
 
-        static void AcceptLoop(TcpListener listener, string agentHost, int agentPort)
+        static void AcceptLoop(TcpListener listener, Func<TcpClient> openGame)
         {
             while (true)
             {
                 TcpClient script = listener.AcceptTcpClient();
-                new Thread(() => Pipe(script, agentHost, agentPort)) { IsBackground = true }.Start();
+                new Thread(() => Pipe(script, openGame)) { IsBackground = true }.Start();
             }
         }
 
-        static void Pipe(TcpClient script, string agentHost, int agentPort)
+        static void Pipe(TcpClient script, Func<TcpClient> openGame)
         {
-            var agent = new TcpClient();
+            TcpClient agent;
             try
             {
-                agent.Connect(agentHost, agentPort);
+                agent = openGame();
             }
-            catch (SocketException e)
+            catch (Exception e) when (e is IOException || e is SocketException)
             {
-                Console.Error.WriteLine("qaplay: cannot reach the game at " + agentHost + ":" + agentPort + ": " + e.Message);
+                Console.Error.WriteLine("qaplay: " + e.Message);
                 script.Close();
                 return;
             }

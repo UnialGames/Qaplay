@@ -75,12 +75,21 @@ namespace Qaplay.Runner
                              "{\"bugReport\": {\"fingers\": 1}}", "{\"bugReport\": {\"seconds\": 0}}", "{\"bugReport\": {\"hotkey\": \"F12\"}}", "{\"bugReport\": {\"key\": 12}}",
                              "{\"dashboard\": {\"lang\": \"fr\"}}", "{\"retention\": {\"passed\": -1}}",
                              "{\"ui\": []}", "{\"ui\": [\"imgui\"]}", "{\"ui\": \"uitk\"}",
+                             "{\"connect\": \"game\"}", "{\"connect\": {\"from\": \"both\"}}", "{\"connect\": {\"port\": 0}}", "{\"connect\": {\"host\": \"\"}}",
+                             "{\"connect\": {\"token\": \"secret\"}}", "{\"connect\": {\"listen\": 1}}",
                          })
                 {
                     File.WriteAllText(file, bad);
                     try { ProjectSettings.Load(file); Check(false, "a wrong setting is refused: " + bad); }
                     catch (UsageException e) { Check(e.Message.StartsWith("cannot read " + file), "the message names the file: " + bad); }
                 }
+
+                // 연결 방향: 설정이 고르고 명령줄이 이긴다
+                File.WriteAllText(file, "{\"connect\": {\"from\": \"game\", \"host\": \"10.0.2.2\", \"port\": 27300}}");
+                Args waiting = With(file, "run");
+                Check(waiting.Get("connect-from", "runner") == "game" && waiting.Int("connect-port", 0) == 27300 && GameLink.From(waiting) is FromGameLink,
+                    "connect.from game: the runner waits for the game on connect.port");
+                Check(GameLink.From(With(file, "run", "--connect-from", "runner")) is ToGameLink, "--connect-from on the command line wins");
 
                 // 저장: 한 부분만 바꾸고 나머지는 그대로, 사람이 읽기 좋게, 한글은 그대로
                 File.WriteAllText(file, "{\"target\": {\"kind\": \"editor\"}, \"rules\": [\"Assets/Rules\"]}");

@@ -15,7 +15,7 @@ namespace Qaplay.Runner
     {
         public const string DefaultFile = "qaplay.json";
 
-        static readonly string[] TopKeys = { "target", "rules", "run", "reports", "retention", "dashboard", "bugs", "bugReport", "ui", "issues", "artifacts", "exceptions", "sheet" };
+        static readonly string[] TopKeys = { "target", "rules", "run", "reports", "retention", "dashboard", "bugs", "bugReport", "ui", "connect", "issues", "artifacts", "exceptions", "sheet" };
         static readonly string[] TargetKeys = { "kind", "app", "appArgs", "device", "package" };
         static readonly string[] Kinds = { "editor", "pc", "android" };
         // run 아래의 값과, 그것이 대신하는 명령줄 옵션
@@ -112,6 +112,20 @@ namespace Qaplay.Runner
                 foreach (object name in names)
                     if (!"ugui".Equals(name) && !"uitk".Equals(name)) throw new FormatException("\"ui\" must list ugui, uitk or both, not " + Qaplay.Json.Write(name));
             }
+            // 누가 접속을 거는지. 러너와 게임 안의 에이전트가 함께 읽는다
+            if (m_Json.TryGetValue("connect", out object connect))
+            {
+                var map = connect as Dictionary<string, object> ?? throw new FormatException("\"connect\" must be an object");
+                if (map.ContainsKey("token"))
+                    throw new FormatException("connect.token does not go in this file (the file is shared): make one with qaplay token new, or set QAPLAY_TOKEN");
+                Known(map, new[] { "from", "host", "port" }, "connect.");
+                if (map.TryGetValue("from", out object from) && !"runner".Equals(from) && !"game".Equals(from))
+                    throw new FormatException("connect.from must be runner (the runner connects to the game) or game (the game connects to the runner)");
+                if (map.TryGetValue("host", out object host) && !(host is string address && address.Trim().Length > 0))
+                    throw new FormatException("connect.host must be an address: the PC of the runner, as the game reaches it");
+                if (map.TryGetValue("port", out object port) && (!(port is double number) || number != Math.Floor(number) || number < 1 || number > 65535))
+                    throw new FormatException("connect.port must be from 1 to 65535");
+            }
             // 이슈 관리 도구: 종류가 무엇이든 type이 있어야 한다. 나머지는 그 도구(모듈)가 쓸 때 확인한다
             if (m_Json.TryGetValue("issues", out object issues)
                 && !(issues is Dictionary<string, object> map2 && map2.GetValueOrDefault("type") is string))
@@ -196,6 +210,11 @@ namespace Qaplay.Runner
                     args.Fallback(pair.Value, PathOf(path.Trim()));
 
             if (Dashboard?.GetValueOrDefault("port") is double port) args.Fallback("listen", ((int)port).ToString(CultureInfo.InvariantCulture));
+            if (m_Json.GetValueOrDefault("connect") is Dictionary<string, object> connect)
+            {
+                if (connect.GetValueOrDefault("from") is string from) args.Fallback("connect-from", from);
+                if (connect.GetValueOrDefault("port") is double waitOn) args.Fallback("connect-port", ((int)waitOn).ToString(CultureInfo.InvariantCulture));
+            }
 
             bool appGiven = args.Given("app"), androidGiven = args.Given("package") || args.Given("device");
             if (Kind == "pc" && !androidGiven)
@@ -286,7 +305,15 @@ namespace Qaplay.Runner
             Show("retries", "retries", "1");
             Show("freezeSeconds", "freeze-seconds", "10");
             Show("launchSeconds", "launch-seconds", "60");
-            Show("port", "port", Program.AgentPort.ToString(CultureInfo.InvariantCulture));
+            Show("connectFrom", "connect-from", "runner");
+            if (args.Get("connect-from", "runner") == "game")
+            {
+                Show("connectPort", "connect-port", GameLink.ListenPort.ToString(CultureInfo.InvariantCulture));
+                bool token = GameToken.Read(out _) != null;
+                values["token"] = token;
+                Console.WriteLine("token: " + (token ? "set (other devices can connect)" : "none (only a game on this PC can connect: qaplay token new)"));
+            }
+            else Show("port", "port", Program.AgentPort.ToString(CultureInfo.InvariantCulture));
             Show("reports", "reports", Path.GetFullPath(ReportStore.DefaultFolder));
             Show("bugs", "bugs", Path.GetFullPath(BugStore.DefaultFolder));
             string uiSystems = settings.m_Json.GetValueOrDefault("ui") is List<object> chosen ? string.Join(", ", chosen) : null;

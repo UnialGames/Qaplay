@@ -24,12 +24,13 @@ namespace Qaplay.Runner
             stream.Write(frame, 0, frame.Length);
         }
 
-        public static string Read(Stream stream)
+        /// <param name="maxBytes">이보다 큰 프레임은 본문을 읽지 않고 거절한다(아직 누구인지 모르는 상대에게는 작게 준다).</param>
+        public static string Read(Stream stream, int maxBytes = MaxBytes)
         {
             var header = new byte[4];
             stream.ReadExactly(header, 0, 4);
             long length = ((long)header[0] << 24) | ((long)header[1] << 16) | ((long)header[2] << 8) | header[3];
-            if (length > MaxBytes) throw new IOException("frame is larger than 16 MiB");
+            if (length > maxBytes) throw new IOException("frame is larger than " + maxBytes + " bytes");
             var body = new byte[length];
             stream.ReadExactly(body, 0, (int)length);
             return Encoding.UTF8.GetString(body);
@@ -50,7 +51,7 @@ namespace Qaplay.Runner
         }
     }
 
-    /// <summary>에이전트와의 연결 하나. 접속하면 바로 hello를 보낸다.</summary>
+    /// <summary>에이전트와의 연결 하나. 연결된 소켓을 받아(누가 접속을 걸었는지는 GameLink의 일이다) 바로 hello를 보낸다.</summary>
     sealed class AgentClient : IDisposable
     {
         // 명령의 제한 시간(timeoutMs)이 지나고도 이만큼 더 응답이 없으면 응답하지 않는 것으로 본다
@@ -69,26 +70,34 @@ namespace Qaplay.Runner
         /// <summary>게임에서 난 C# 예외(메시지와 스택). 받은 순서대로 쌓인다. 읽은 쪽이 비운다.</summary>
         public readonly List<string> Exceptions = new List<string>();
 
+        /// <param name="game">게임과 이어진 소켓. 이 연결이 맡아서 닫는다.</param>
         /// <param name="freezeMs">프레임 번호가 이만큼 그대로면 프리징으로 본다.</param>
-        public AgentClient(string host, int port, int freezeMs)
+        public AgentClient(TcpClient game, int freezeMs)
         {
             m_FreezeMs = freezeMs;
-            m_Tcp = new TcpClient { NoDelay = true };
-            m_Tcp.Connect(host, port);
-            m_Stream = m_Tcp.GetStream();
-            m_Stream.ReadTimeout = ResponseMarginMs; // 도착하기 시작한 프레임의 나머지를 기다리는 한도
+            m_Tcp = game;
+            try
+            {
+                m_Stream = m_Tcp.GetStream();
+                m_Stream.ReadTimeout = ResponseMarginMs; // 도착하기 시작한 프레임의 나머지를 기다리는 한도
 
-            Dictionary<string, object> response = Request("hello", new Dictionary<string, object>
-            {
-                ["protocol"] = new Dictionary<string, object> { ["min"] = 1, ["max"] = 1 },
-                ["client"] = new Dictionary<string, object> { ["name"] = "qaplay-runner", ["version"] = "0.1.0" },
-            });
-            if (!true.Equals(response["ok"]))
-            {
-                var error = (Dictionary<string, object>)response["error"];
-                throw new IOException("hello failed: " + error["code"] + ": " + error["message"]);
+                Dictionary<string, object> response = Request("hello", new Dictionary<string, object>
+                {
+                    ["protocol"] = new Dictionary<string, object> { ["min"] = 1, ["max"] = 1 },
+                    ["client"] = new Dictionary<string, object> { ["name"] = "qaplay-runner", ["version"] = "0.1.0" },
+                });
+                if (!true.Equals(response["ok"]))
+                {
+                    var error = (Dictionary<string, object>)response["error"];
+                    throw new IOException("hello failed: " + error["code"] + ": " + error["message"]);
+                }
+                Info = (Dictionary<string, object>)response["result"];
             }
-            Info = (Dictionary<string, object>)response["result"];
+            catch
+            {
+                m_Tcp.Close(); // 만들다 실패하면 닫아 줄 쪽이 없다
+                throw;
+            }
         }
 
         /// <summary>

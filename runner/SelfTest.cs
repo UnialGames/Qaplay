@@ -33,6 +33,7 @@ namespace Qaplay.Runner
             SheetKindsSelfTest.Run();
             SettingsSelfTest.Run();
             TargetsSelfTest.Run();
+            LinkSelfTest.Run();
             CoreAlone();
             // 설치된 모듈(러너 옆 modules 폴더)의 검사
             var ran = new List<string>();
@@ -656,18 +657,18 @@ namespace Qaplay.Runner
 
         static void LostGames()
         {
-            using (var client = new AgentClient("127.0.0.1", FakeGame("exception"), 500))
+            using (var client = new AgentClient(new System.Net.Sockets.TcpClient("127.0.0.1", FakeGame("exception")), 500))
             {
                 Check(true.Equals(client.Request("get", null)["ok"]), "a response still arrives after events");
                 Check(client.Exceptions.Count == 1 && client.Exceptions[0] == "Boom: x\nat A.B ()", "exceptions are collected; unknown events are ignored");
             }
 
-            using (var client = new AgentClient("127.0.0.1", FakeGame("slow"), 500))
+            using (var client = new AgentClient(new System.Net.Sockets.TcpClient("127.0.0.1", FakeGame("slow")), 500))
                 Check(true.Equals(client.Request("get", null)["ok"]), "a slow answer is not a freeze while frames advance");
 
             foreach (string kind in new[] { "crash", "freeze" })
             {
-                using var client = new AgentClient("127.0.0.1", FakeGame(kind), 500);
+                using var client = new AgentClient(new System.Net.Sockets.TcpClient("127.0.0.1", FakeGame(kind)), 500);
                 var watch = System.Diagnostics.Stopwatch.StartNew();
                 try
                 {

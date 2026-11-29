@@ -2,7 +2,6 @@ using System;
 using System.Collections;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
-using System.Net;
 using System.Net.Sockets;
 using System.Text;
 using System.Threading;
@@ -15,21 +14,20 @@ using UnityEngine;
 namespace Qaplay.Agent
 {
     /// <summary>
-    /// 러너가 접속하는 TCP 서버. 프레임(4바이트 길이 + JSON)을 받아 AgentSession에 넘기고 응답을 돌려보낸다.
-    /// protocol/README.md 1절, 2절, 7절. Play를 시작하면(에디터와 QA 빌드) 자동으로 열린다.
+    /// 러너와 이야기하는 쪽. 프레임(4바이트 길이 + JSON)을 받아 AgentSession에 넘기고 응답을 돌려보낸다.
+    /// protocol/README.md 1절, 2절, 7절. Play를 시작하면(에디터와 QA 빌드) 자동으로 시작한다.
+    /// 연결을 어떻게 얻는지(기다리거나, 러너에 접속하거나)는 IAgentLink가 맡고, 연결 뒤의 일은 여기서 똑같이 한다.
     /// </summary>
-    // ponytail: 이 컴퓨터 안(127.0.0.1)에서 오는 접속만 받고 토큰은 검사하지 않는다.
-    // Wi-Fi 접속을 열 때 토큰 검사(unauthorized)를 함께 넣는다.
-    // 연결은 한 번에 하나만 받는다. 두 번째 접속은 첫 연결이 끊길 때까지 기다린다.
+    // 연결은 한 번에 하나만 쓴다. 다음 연결은 지금 연결이 끊긴 뒤에 얻는다.
     public sealed class AgentServer : MonoBehaviour
     {
         public const int DefaultPort = 27275;
         const int MaxFrameBytes = 16 * 1024 * 1024;
 
-        /// <summary>실제로 열린 포트. Start에 0을 넘기면 운영체제가 고른 번호다.</summary>
-        public int Port { get; private set; }
+        /// <summary>기다리는 포트(Start에 0을 넘기면 운영체제가 고른 번호), 또는 접속하는 러너의 포트.</summary>
+        public int Port => m_Link.Port;
 
-        TcpListener m_Listener;
+        IAgentLink m_Link;
         Thread m_AcceptThread;
         volatile bool m_Stopping;
         volatile Connection m_Connection;
@@ -40,20 +38,19 @@ namespace Qaplay.Agent
         // 연결마다의 세션이 다룰 UI. 서버를 여는 쪽이 정한다
         UiSystem m_Ui;
 
-        /// <summary>서버를 연다. 포트를 열 수 없으면 SocketException.</summary>
-        /// <param name="ui">세션들이 다룰 UI. 없으면 등록된 UI 어댑터 전부.</param>
-        public static AgentServer Start(int port, UiSystem ui = null)
-        {
-            var listener = new TcpListener(IPAddress.Loopback, port);
-            listener.Start();
+        /// <summary>그 포트에서 러너의 접속을 기다린다. 포트를 열 수 없으면 SocketException.</summary>
+        /// <param name="ui">세션들이 다룰 UI. 없으면 설정에서 켠 UI 어댑터 전부.</param>
+        public static AgentServer Start(int port, UiSystem ui = null) => Start(new ListenLink(port), ui);
 
+        /// <summary>그 방법(기다리기, 러너에 접속하기)으로 얻는 연결들을 다룬다.</summary>
+        public static AgentServer Start(IAgentLink link, UiSystem ui = null)
+        {
             // Play가 끝나면 함께 사라지도록 숨기기만 한다
             var go = new GameObject("qaplay server") { hideFlags = HideFlags.HideInHierarchy };
             DontDestroyOnLoad(go);
             var server = go.AddComponent<AgentServer>();
             server.m_Ui = ui ?? UiSystem.Registered;
-            server.m_Listener = listener;
-            server.Port = ((IPEndPoint)listener.LocalEndpoint).Port;
+            server.m_Link = link;
             server.m_AcceptThread = new Thread(server.AcceptLoop) { IsBackground = true, Name = "qaplay accept" };
             server.m_AcceptThread.Start();
             Application.logMessageReceivedThreaded += server.OnLog;
@@ -65,7 +62,7 @@ namespace Qaplay.Agent
             if (m_Stopping) return;
             m_Stopping = true;
             Application.logMessageReceivedThreaded -= OnLog;
-            m_Listener.Stop();
+            m_Link.Close();
             m_Connection?.Close();
             if (this != null) Destroy(gameObject);
         }
@@ -92,22 +89,24 @@ namespace Qaplay.Agent
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void AutoStart()
         {
-            int port = ConfiguredPort();
             KeepRunningWithoutFocus();
-            if (TryStart(port, out string problem)) return;
+            // 기다릴지 러너에 접속할지는 실행 인자, 환경 변수, 설정이 정한다
+            Func<IAgentLink> open = AgentLinks.Configured();
+            if (TryStart(open, out string problem)) return;
             // 같은 포트를 다른 에디터나 게임이 쓰는 중이다. 게임은 그대로 돌게 두고, 포트가 빌 때까지 가끔 다시 시도한다.
             // 방금 끈 게임이 포트를 아직 놓지 않은 순간에 새 게임이 뜨는 경우가 여기에 걸린다
-            Debug.LogWarning("[qaplay] agent could not listen on port " + port + " yet (will keep trying): " + problem);
-            AgentHost.Run(KeepTrying(port));
+            Debug.LogWarning("[qaplay] agent could not listen yet (will keep trying): " + problem);
+            AgentHost.Run(KeepTrying(open));
         }
 
-        static bool TryStart(int port, out string problem)
+        static bool TryStart(Func<IAgentLink> open, out string problem)
         {
             problem = null;
             try
             {
-                Start(port);
-                Debug.Log("[qaplay] agent listening on 127.0.0.1:" + port);
+                IAgentLink link = open();
+                Start(link);
+                Debug.Log("[qaplay] agent " + link.Describe);
                 return true;
             }
             catch (SocketException e)
@@ -117,10 +116,10 @@ namespace Qaplay.Agent
             }
         }
 
-        static IEnumerator KeepTrying(int port)
+        static IEnumerator KeepTrying(Func<IAgentLink> open)
         {
             do yield return new WaitForSecondsRealtime(2f);
-            while (!TryStart(port, out _));
+            while (!TryStart(open, out _));
         }
 
         // 러너는 다른 창(터미널)에서 돈다. 게임 창에 포커스가 없으면 게임이 멈춰 요청을 처리하지 못하므로,
@@ -140,16 +139,6 @@ namespace Qaplay.Agent
 #endif
         }
 
-        // 포트를 바꾸는 방법: 실행 인자 -qaplay-port N, 그다음 환경 변수 QAPLAY_PORT
-        static int ConfiguredPort()
-        {
-            string[] args = Environment.GetCommandLineArgs();
-            for (int i = 0; i + 1 < args.Length; i++)
-                if (args[i] == "-qaplay-port" && int.TryParse(args[i + 1], out int fromArgs))
-                    return fromArgs;
-            return int.TryParse(Environment.GetEnvironmentVariable("QAPLAY_PORT"), out int fromEnv) ? fromEnv : DefaultPort;
-        }
-
         // ---- 받는 쪽: 별도 스레드 ----
 
         void AcceptLoop()
@@ -159,11 +148,16 @@ namespace Qaplay.Agent
                 TcpClient client;
                 try
                 {
-                    client = m_Listener.AcceptTcpClient();
+                    client = m_Link.Next();
                 }
                 catch (Exception)
                 {
-                    return; // 서버를 닫았다
+                    return; // 닫았다
+                }
+                if (m_Stopping)
+                {
+                    client.Close(); // 닫는 사이에 생긴 연결: 받아 줄 쪽이 없다
+                    return;
                 }
 
                 var connection = new Connection(client, m_Ui);
@@ -231,6 +225,19 @@ namespace Qaplay.Agent
             if (connection.session.HelloDone) connection.StartHeartbeat(() => Volatile.Read(ref m_Frame));
         }
 
+        /// <summary>메시지 하나를 프레임(4바이트 길이 + UTF-8 JSON)으로.</summary>
+        internal static byte[] Frame(string json)
+        {
+            byte[] body = Encoding.UTF8.GetBytes(json);
+            var frame = new byte[4 + body.Length];
+            frame[0] = (byte)(body.Length >> 24);
+            frame[1] = (byte)(body.Length >> 16);
+            frame[2] = (byte)(body.Length >> 8);
+            frame[3] = (byte)body.Length;
+            Buffer.BlockCopy(body, 0, frame, 4, body.Length);
+            return frame;
+        }
+
         sealed class Connection
         {
             public readonly AgentSession session;
@@ -264,13 +271,7 @@ namespace Qaplay.Agent
             // 응답은 메인 스레드에서, 생존 신호는 타이머 스레드에서 보낸다. 프레임이 섞이지 않게 한 번에 하나만 쓴다
             public void Send(string json)
             {
-                byte[] body = Encoding.UTF8.GetBytes(json);
-                var frame = new byte[4 + body.Length];
-                frame[0] = (byte)(body.Length >> 24);
-                frame[1] = (byte)(body.Length >> 16);
-                frame[2] = (byte)(body.Length >> 8);
-                frame[3] = (byte)body.Length;
-                Buffer.BlockCopy(body, 0, frame, 4, body.Length);
+                byte[] frame = Frame(json);
                 lock (m_WriteLock)
                 {
                     if (m_Closed) return;

@@ -47,13 +47,13 @@ namespace Qaplay.Runner
 
         /// <summary>
         /// 명령의 값(명령줄과 프로젝트 설정)에서 대상을 고른다. 대상을 가르는 조건은 여기에만 있다.
-        /// connect는 띄운 게임의 에이전트가 답하는지 볼 때 쓴다.
+        /// link는 게임과 어떻게 잇는지(띄우는 게임에 알려 준다), connect는 띄운 게임의 에이전트가 답하는지 볼 때 쓴다.
         /// </summary>
-        public static GameTarget From(Args args, int port, Func<AgentClient> connect)
+        public static GameTarget From(Args args, GameLink link, Func<AgentClient> connect)
         {
             string path = args.Get("app", null), package = args.Get("package", null);
             if (path != null && package != null) throw new UsageException("use either --app or --package, not both");
-            var launch = new Launching(args, port, connect);
+            var launch = new Launching(args, link, connect);
             // 빌드 파일이 있는지는 띄울 때 본다: 이미 떠 있는 빌드에 붙기만 하는 명령(dump 등)은 그 파일이 없어도 된다
             if (path != null) return new PcBuildTarget(path, args.Get("app-args", ""), launch);
             string device = args.Get("device", null);
@@ -62,16 +62,17 @@ namespace Qaplay.Runner
             return new AttachedTarget();
         }
 
-        /// <summary>띄우는 대상들이 함께 쓰는 값: 포트, 로그를 받을 폴더, 기다리는 시간, 에이전트에 닿아 보는 방법.</summary>
+        /// <summary>띄우는 대상들이 함께 쓰는 값: 잇는 방법, 로그를 받을 폴더, 기다리는 시간, 에이전트에 닿아 보는 방법.</summary>
         internal sealed class Launching
         {
-            public readonly int port, seconds;
+            public readonly int seconds;
             public readonly string artifacts;
+            public readonly GameLink link;
             public readonly Func<AgentClient> connect;
 
-            public Launching(Args args, int port, Func<AgentClient> connect)
+            public Launching(Args args, GameLink link, Func<AgentClient> connect)
             {
-                this.port = port;
+                this.link = link;
                 this.connect = connect;
                 artifacts = args.Get("artifacts", "qaplay-artifacts");
                 // 게임이 뜨고 에이전트가 답하기까지 기다리는 시간. 큰 게임은 처음 뜨는 데 오래 걸린다
@@ -97,7 +98,7 @@ namespace Qaplay.Runner
                     catch (Exception e) when (e is IOException || e is SocketException)
                     {
                         if (Environment.TickCount64 > deadline)
-                            throw new IOException("the game did not answer on port " + port + " within " + seconds
+                            throw new IOException("the game did not answer on " + link.Where + " within " + seconds
                                                   + " s (raise run.launchSeconds in the settings if the game needs longer): " + e.Message);
                         Thread.Sleep(250);
                     }
@@ -112,7 +113,7 @@ namespace Qaplay.Runner
         public override string Kind => "editor";
     }
 
-    /// <summary>러너가 띄우는 PC 빌드(-qaplay-port로 포트를 알려 주고, 로그는 -logFile로 따로 받는다).</summary>
+    /// <summary>러너가 띄우는 PC 빌드(어떻게 이을지는 실행 인자로 알려 주고, 로그는 -logFile로 따로 받는다).</summary>
     sealed class PcBuildTarget : GameTarget
     {
         readonly string m_Path, m_ExtraArgs;
@@ -140,7 +141,9 @@ namespace Qaplay.Runner
             // 게임이 콘솔에 찍는 말은 러너의 출력에 섞이지 않게 받아서 버린다. 게임의 로그는 -logFile로 따로 남는다
             var start = new ProcessStartInfo(m_Path) { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true };
             // -silent-crashes: 죽었을 때 사람의 확인을 기다리는 창을 띄우지 않는다
-            foreach (string argument in new[] { "-qaplay-port", m_Launch.port.ToString(), "-silent-crashes", "-logFile", LogPath })
+            // 기다릴 포트(-qaplay-port)나 접속할 러너의 주소(-qaplay-connect)
+            m_Launch.link.Tell(start);
+            foreach (string argument in new[] { "-silent-crashes", "-logFile", LogPath })
                 start.ArgumentList.Add(argument);
             foreach (string argument in m_ExtraArgs.Split(' ', StringSplitOptions.RemoveEmptyEntries))
                 start.ArgumentList.Add(argument);
@@ -206,6 +209,7 @@ namespace Qaplay.Runner
     /// <summary>
     /// Android 기기. 패키지를 알면 러너가 앱을 띄우고 다시 띄운다. 모르면 기기에서 떠 있는 앱에 붙기만 한다.
     /// 이 PC의 포트를 기기의 에이전트 포트로 이어(adb forward) 그리로 이야기한다.
+    /// 게임이 러너에 접속하는 방식이면 잇지 않는다: 기기의 게임이 설정의 주소(connect.host)로 이 PC를 찾아온다.
     /// </summary>
     sealed class AndroidTarget : GameTarget
     {

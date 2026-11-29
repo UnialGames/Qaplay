@@ -196,16 +196,22 @@ public class ServerTests
     }
 
     // 메인 스레드를 막지 않는 최소한의 클라이언트: 쌓인 바이트에서 완성된 프레임만 꺼낸다
-    sealed class TestClient : IDisposable
+    internal sealed class TestClient : IDisposable
     {
         readonly TcpClient m_Tcp;
         readonly NetworkStream m_Stream;
         readonly MemoryStream m_Buffer = new MemoryStream();
         bool m_Eof;
 
-        public TestClient(int port)
+        public TestClient(int port) : this(new TcpClient("127.0.0.1", port))
         {
-            m_Tcp = new TcpClient("127.0.0.1", port) { NoDelay = true };
+        }
+
+        /// <summary>이미 이어진 소켓으로(게임이 접속해 온 경우).</summary>
+        public TestClient(TcpClient connected)
+        {
+            m_Tcp = connected;
+            m_Tcp.NoDelay = true;
             m_Stream = m_Tcp.GetStream();
         }
 

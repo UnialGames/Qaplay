@@ -45,7 +45,7 @@ namespace Qaplay.Runner
                 Directory.CreateDirectory(folder);
                 string adb = Path.Combine(folder, "adb.exe");
                 File.WriteAllText(adb, "");
-                GameTarget Pick(params string[] argv) => GameTarget.From(new Args(argv), 27275, null);
+                GameTarget Pick(params string[] argv) => GameTarget.From(new Args(argv), GameLink.From(new Args(argv)), null);
 
                 // ---- 대상 고르기 ----
                 GameTarget attached = Pick("run");
