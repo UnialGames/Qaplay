@@ -67,7 +67,7 @@ public class AgentTests
         Assert.AreEqual(1.0, m_Response["id"]);
         Assert.AreEqual(1.0, Result["protocol"]);
         Assert.AreEqual(QaplayInfo.AgentVersion, Map(Result["agent"])["version"]);
-        CollectionAssert.AreEqual(new[] { "ugui" }, List(Result["ui"]));
+        CollectionAssert.AreEqual(new[] { "ugui", "uitk" }, List(Result["ui"]));
         // 어떤 기기와 OS인지: 러너가 실행 리포트에 적는다
         Assert.AreEqual(SystemInfo.deviceModel, Map(Result["device"])["model"]);
         Assert.AreEqual(SystemInfo.operatingSystem, Map(Result["device"])["os"]);

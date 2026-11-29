@@ -131,17 +131,18 @@ uGUI와 UI Toolkit 어댑터가 같은 형식으로 출력한다. 활성 상태�
 
 | 필드 | 뜻 |
 |---|---|
-| `name` | 요소 이름 (uGUI는 GameObject 이름, UI Toolkit은 `name`) |
+| `name` | 요소 이름 (uGUI는 GameObject 이름, UI Toolkit은 `name`. 이름을 주지 않은 UI Toolkit 요소는 그 종류의 이름: `Label`, `VisualElement`) |
 | `type` | 요소 종류. 아래 공통 종류 중 하나 |
-| `id` | 프로젝트가 붙인 고유 ID. 붙이지 않았으면 필드가 없다 (uGUI는 요소에 `QaplayId` 컴포넌트를 붙인다) |
+| `id` | 프로젝트가 붙인 고유 ID. 붙이지 않았으면 필드가 없다 (uGUI는 요소에 `QaplayId` 컴포넌트를 붙이고, UI Toolkit은 코드에서 `QaplayElement.Id(요소, "shop.buy")`를 부른다) |
 | `text` | 요소가 보여 주는 글자. 없으면 필드가 없다 |
 | `rect` | 화면에서 차지하는 영역(정규화 좌표). `x`, `y`는 왼쪽 위 꼭짓점 |
 | `visible` | 화면에 그려지고 있고 `rect`가 화면과 겹침. 스크롤 영역 같은 마스크에 완전히 잘린 요소는 `false`다. 다른 요소에 가려졌는지는 따지지 않는다 |
-| `interactable` | 입력을 받는 요소이고 비활성화(disabled) 상태가 아님 |
+| `interactable` | 입력을 받는 요소이고 비활성화(disabled) 상태가 아님. UI Toolkit에서 버튼 같은 조작 요소가 아닌데 클릭을 받는 요소는 `QaplayElement.Tappable(요소)`로 알려야 한다(걸린 콜백을 밖에서 알 수 없다) |
 | `children` | 자식 요소 목록. 문서 순서 |
 
 - 공통 종류: `Button`, `Toggle`, `Slider`, `InputField`, `Dropdown`, `ScrollView`, `Text`, `Image`, `Node`(그 밖의 모든 요소)
 - uGUI의 구형 `Text`와 TextMesh Pro는 구분하지 않고 같은 종류로 나온다.
+- UI Toolkit은 씬의 `UIDocument` 하나가 맨 위 요소 하나다(이름은 그 GameObject의 이름). 요소는 실제 계층 그대로 나오고(스크롤 영역 안의 뷰포트 같은 부품 포함), `display: none`인 요소는 비활성 요소처럼 나오지 않는다.
 - `text`는 요소에 설정된 원문이다. 서식 태그(`<color=...>` 등)가 들어 있으면 태그까지 포함한다.
 - `text` 규칙: 자신의 글자가 없는 조작 요소(`Button`, `Toggle`, `Dropdown`)는 자손 `Text`의 글자를 문서 순서대로 공백으로 이어 붙인 값을 가진다. uGUI의 버튼(글자가 자식에 있음)과 UI Toolkit의 버튼(글자가 자신에게 있음)을 같은 셀렉터로 찾기 위한 규칙이다.
 

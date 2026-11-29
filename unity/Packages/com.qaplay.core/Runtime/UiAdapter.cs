@@ -53,6 +53,8 @@ namespace Qaplay
         {
             s_All.RemoveAll(a => a.Name == adapter.Name);
             s_All.Add(adapter);
+            // 어셈블리가 읽히는 순서는 정해져 있지 않다. 늘 같은 순서(이름순: ugui, uitk)로 둔다
+            s_All.Sort((a, b) => string.CompareOrdinal(a.Name, b.Name));
         }
 
         public static IReadOnlyList<IUiAdapter> All => s_All;

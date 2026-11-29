@@ -15,16 +15,29 @@ public static class SampleShop
 {
     static GameObject s_Root;
 
-    /// <summary>화면을 처음 상태로 만든다. 다시 부르면 이전 화면을 버리고 새로 만든다(테스트마다 호출).</summary>
+    // Play를 누르면 uGUI 판이 뜬다. 빌드를 -sample-uitk 인자로 띄우면 UI Toolkit 판(SampleShopToolkit)이 뜬다
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+    static void Start()
+    {
+        if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-sample-uitk") >= 0) SampleShopToolkit.Build();
+        else Build();
+    }
+
+    /// <summary>화면을 없앤다(UI Toolkit 판을 만들 때 부른다).</summary>
+    public static void Clear()
+    {
+        if (s_Root == null) return;
+        // Destroy는 프레임 끝에 처리되므로, 그 전에 dump에 나오지 않도록 먼저 끈다
+        s_Root.SetActive(false);
+        Object.Destroy(s_Root);
+        s_Root = null;
+    }
+
+    /// <summary>화면을 처음 상태로 만든다. 다시 부르면 이전 화면을 버리고 새로 만든다(테스트마다 호출).</summary>
     public static void Build()
     {
-        if (s_Root != null)
-        {
-            // Destroy는 프레임 끝에 처리되므로, 그 전에 dump에 나오지 않도록 먼저 끈다
-            s_Root.SetActive(false);
-            Object.Destroy(s_Root);
-        }
+        Clear();
+        SampleShopToolkit.Clear();
         s_Root = new GameObject("SampleShop");
         // 규칙의 reset 명령: 화면을 새로 만든다(골드 1,200, 보석 0, 선물 요청 0, 팝업 닫힘)
         GameReset.Register("shop", Build);

@@ -49,9 +49,9 @@ public class UiAdapterTests
         var adapters = new List<IUiAdapter>(UiAdapters.All) { fake };
         var ui = new UiSystem(adapters);
 
-        // uGUI가 스스로 등록되어 있다(에이전트는 uGUI 어셈블리를 참조하지 않는다)
-        CollectionAssert.AreEqual(new[] { "ugui" }, UiSystem.Registered.Names);
-        CollectionAssert.AreEqual(new[] { "ugui", "fake" }, ui.Names);
+        // uGUI와 UI Toolkit 어댑터가 스스로 등록되어 있다(에이전트는 그 어셈블리들을 참조하지 않는다)
+        CollectionAssert.AreEqual(new[] { "ugui", "uitk" }, UiSystem.Registered.Names);
+        CollectionAssert.AreEqual(new[] { "ugui", "uitk", "fake" }, ui.Names);
 
         // 요소 트리는 둘을 합친다. 셀렉터는 어느 UI 시스템의 요소든 같게 찾는다
         UiDump dump = ui.Dump();
@@ -77,7 +77,7 @@ public class UiAdapterTests
         AgentSession session = AgentSession.Local(ui);
         Dictionary<string, object> response = null;
         yield return session.Call("hello", new Dictionary<string, object> { ["protocol"] = new Dictionary<string, object> { ["min"] = 1.0, ["max"] = 1.0 } }, r => response = r);
-        CollectionAssert.AreEqual(new object[] { "ugui", "fake" }, (IEnumerable)((Dictionary<string, object>)response["result"])["ui"]);
+        CollectionAssert.AreEqual(new object[] { "ugui", "uitk", "fake" }, (IEnumerable)((Dictionary<string, object>)response["result"])["ui"]);
         yield return session.Call("find", new Dictionary<string, object> { ["selector"] = new Dictionary<string, object> { ["name"] = "FakeButton" } }, r => response = r);
         Assert.AreEqual(1, ((List<object>)((Dictionary<string, object>)response["result"])["matches"]).Count, Json.Write(response));
     }

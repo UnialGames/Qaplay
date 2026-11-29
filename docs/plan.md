@@ -650,6 +650,37 @@ requirements.md의 "개발 순서 (안)"과 다른 점은 두 가지다.
 - 대시보드의 로그인, 브라우저에서 하는 중요 표시와 삭제, 기기나 빌드로 거르는 필터, 두 빌드를 골라 나란히 견주는 화면, Windows 서비스로 등록해 PC를 켤 때 저절로 뜨게 하는 것
 - 실행 도중에 게임을 다시 띄운 경우의 앞쪽 로그. 실행 전체의 로그는 마지막에 띄운 게임의 것만 남는다(크래시와 프리징의 로그는 규칙마다 따로 남는다)
 
+### 10단계: UI Toolkit, iOS, 연결 방향 2차
+
+조각 순서
+
+1. UI Toolkit 어댑터: 요소 읽기와 누르기. 샘플 상점의 UI Toolkit 판으로 같은 규칙 파일을 돌린다 (끝남, 아래)
+2. UI Toolkit: 배치 검사(넘침, 겹침), 사람의 조작 기록(제보의 재현 스텝, Rules 창), 이미지 잔상
+3. 설정에서 UI 시스템 고르기(게임 안의 에이전트가 읽는 설정)
+4. 연결 방향 2차: 러너가 기다리고 게임이 접속한다(원격 기기, 클라우드 기기)
+5. iOS: 실행 대상 하나를 더한다. USB 포워딩 도구를 정한다. Mac과 기기가 있어야 빌드하고 잴 수 있다
+
+이 단계에서 정한 것
+
+- 당장 실제 서비스나 기기로 확인할 수 없는 것은 그것을 대신하는 테스트용 화면이나 가짜 상대를 함께 만들어 검증한다(사용자 요청). UI Toolkit은 샘플 상점의 UI Toolkit 판이 그것이다
+- UI Toolkit 어댑터(조각 1, `Runtime/UIToolkit`, 어셈블리 `Qaplay.UIToolkit`)
+  - 씬의 `UIDocument`들을 읽는다. 문서 하나가 맨 위 요소 하나이고 이름은 그 GameObject의 이름이다. 요소는 실제 계층 그대로 낸다(스크롤 영역의 뷰포트 같은 조작 요소 안의 부품까지: 자식을 자르는 영역이 그 안에 있다)
+  - 이름을 주지 않은 요소는 그 종류의 이름(`Label`, `VisualElement`)으로 낸다. `display: none`인 요소는 비활성 요소처럼 나오지 않는다
+  - 공통 종류: `Button`(RepeatButton 포함), `Toggle`(RadioButton 포함), `Slider`, `InputField`(TextField와 숫자 입력 칸), `Dropdown`(DropdownField, EnumField), `ScrollView`, `Text`(Label), `Image`(Image와 배경 그림이 있는 요소), 그 밖은 `Node`
+  - 좌표는 요소의 `worldBound`를 패널의 크기로 나눈 것이다. 보이는지는 투명도(조상의 것을 곱한다), `visibility`, 화면과 자르는 조상의 영역으로 정한다
+  - 고유 ID와 "클릭을 받는 요소" 표시는 코드로 붙인다: `QaplayElement.Id(요소, "shop.buy")`, `QaplayElement.Tappable(요소)`. UI Toolkit은 요소에 걸린 콜백을 밖에서 알 수 없어, 버튼 같은 조작 요소가 아닌데 클릭을 받는 요소는 알려 줘야 `interactable`이 된다. 둘 다 출시 빌드에서는 호출이 사라진다
+  - 누르면 닿는지는 그 패널에 그 자리의 맨 위 요소를 물어(`panel.Pick`) 대상이나 대상의 안팎인지 본다. 입력은 uGUI와 같이 Input System의 가상 터치다
+  - 어댑터는 이름순으로 둔다(`ugui`, `uitk`). 지금은 둘 다 늘 켜져 있고, UIDocument가 없으면 UI Toolkit 쪽은 아무 요소도 내지 않는다(고르는 설정은 조각 3)
+  - 알려진 한계: 자식을 자르는지는 요소에 직접 준 `overflow`와 스크롤 영역만 본다(USS로 준 `overflow: hidden`은 공개 API로 읽을 수 없다). 다른 패널이나 uGUI 화면이 위를 덮은 것은 가려진 것으로 보지 못한다. RenderTexture에 그리는 패널은 좌표가 맞지 않는다. UXML에서 고유 ID를 붙이는 방법은 없다(이름으로 찾는다)
+- 샘플 상점의 UI Toolkit 판(`SampleShopToolkit`): uGUI 판과 같은 이름, 같은 자리, 같은 동작(구매, 알림, 선물 연타 버그, 안내 팝업, 품절, 투명한 패널, 화면 밖, 가려진 버튼, 스크롤 목록). 테스트가 `Build`를 부르거나 빌드를 `-sample-uitk`로 띄우면 uGUI 판 대신 뜬다. 두 판은 서로를 치우고, 규칙의 `reset`은 떠 있는 판을 다시 만든다
+
+검증(조각 1)
+
+- PlayMode 테스트(배치 289개 통과, 새 테스트 4개): UI Toolkit 화면의 요소가 uGUI 판과 같은 형식으로 읽히는지(구매 버튼의 종류, ID, 글자, 자리 0.35/0.82/0.3/0.05, 비활성화, 투명, 화면 밖, 꺼진 팝업, 스크롤 목록 6개 중 3개만 보임, `Tappable`로 알린 요소), 가려진 버튼과 비활성 버튼이 같은 이유(`occluded`, `not_interactable`, `off_screen`, `not_visible`)로 거절되는지, 같은 규칙 파일(`shop.yaml`, `rapid-buy.yaml`)이 통과하고 심은 버그(`rapid-gift.yaml`)를 같게 잡는지, 목록의 아이템과 `Tappable` 요소가 눌리는지
+- Windows 빌드(Mono, `-sample-uitk`)에서 러너로 같은 규칙 셋을 돌렸다: `3 rule(s): 2 passed, 0 flaky, 1 failed`(실패는 심은 선물 연타 버그). 네 경우 모두 같은 결과였다: EventSystem 있음/없음(`-sample-no-eventsystem`), 창 있음/없음(`-batchmode`)
+- 잰 것 하나: 에디터의 배치 테스트에서는 씬에 EventSystem이 없으면 가상 터치가 UI Toolkit의 버튼에 닿지 않았다(읽기는 됐다). 빌드에서는 없어도 닿았다. 까닭은 확인하지 못했다(창의 포커스 때문이라고 짐작했지만, 배치 실행에서 `Application.isFocused`는 true였다). 샘플은 EventSystem을 둔다
+- 미실측: 사람이 쓰는 에디터의 Play에서 EventSystem 없이 눌리는지, IL2CPP 빌드, Android, UXML로 만든 화면, 실제 프로젝트의 UI Toolkit 화면
+
 ## 10단계 이후
 
 요약 표의 "끝났다는 기준"까지만 정해 둔다. 각 단계를 시작할 때 이 문서에 상세 절을 추가한다. 단계별로 그때 정해야 하는 [미정] 항목은 다음과 같다.

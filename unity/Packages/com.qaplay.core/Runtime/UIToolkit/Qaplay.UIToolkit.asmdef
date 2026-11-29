@@ -1,0 +1,11 @@
+{
+    "name": "Qaplay.UIToolkit",
+    "rootNamespace": "Qaplay.UIToolkit",
+    "references": [
+        "Qaplay.Api",
+        "Qaplay.Core"
+    ],
+    "defineConstraints": [
+        "QAPLAY || UNITY_EDITOR"
+    ]
+}

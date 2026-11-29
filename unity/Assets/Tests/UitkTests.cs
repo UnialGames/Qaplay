@@ -1,0 +1,144 @@
+using System.Collections;
+using System.Collections.Generic;
+using System.IO;
+using NUnit.Framework;
+using Qaplay;
+using Qaplay.Agent;
+using UnityEngine;
+using UnityEngine.TestTools;
+
+// UI Toolkit 어댑터: 샘플 상점의 UI Toolkit 판(SampleShopToolkit)을 uGUI 판과 같은 형식으로 읽고, 같은 규칙 파일로 누른다.
+// 10단계의 끝났다는 기준: 같은 규칙 파일이 UI Toolkit 화면에서 통과
+public class UitkTests
+{
+    [TearDown]
+    public void BackToTheUguiScreen() => SampleShop.Build();
+
+    static IEnumerator Screen()
+    {
+        SampleShopToolkit.Build();
+        // 배치는 패널이 한 번 갱신된 뒤에 계산된다
+        yield return null;
+        yield return null;
+    }
+
+    static UiNode One(UiDump dump, UiSelector selector)
+    {
+        List<UiMatch> found = UiFinder.Find(dump, selector);
+        Assert.AreEqual(1, found.Count, Json.Write(selector.name ?? selector.id ?? selector.text) + " in " + dump.ToJson());
+        return found[0].node;
+    }
+
+    [UnityTest]
+    public IEnumerator Dump_ReadsTheToolkitScreenInTheSameShapeAsUgui()
+    {
+        yield return Screen();
+        UiDump dump = UiSystem.Registered.Dump();
+
+        Assert.AreEqual(1, dump.roots.Count, "the uGUI screen is gone, only the UI Toolkit document is there");
+        Assert.AreEqual("SampleShopToolkit", dump.roots[0].name);
+
+        // 버튼: 종류, 고유 ID, 글자(버튼 자신의 글자), 자리(uGUI 판과 같은 정규화 좌표)
+        UiNode buy = One(dump, new UiSelector { id = "shop.buy" });
+        Assert.AreEqual("BuyButton", buy.name);
+        Assert.AreEqual("Button", buy.type);
+        Assert.AreEqual("구매", buy.text);
+        Assert.AreEqual(0.35f, buy.x, 0.005f);
+        Assert.AreEqual(0.82f, buy.y, 0.005f);
+        Assert.AreEqual(0.3f, buy.w, 0.005f);
+        Assert.AreEqual(0.05f, buy.h, 0.005f);
+        Assert.IsTrue(buy.visible && buy.interactable);
+
+        UiNode gold = One(dump, new UiSelector { name = "GoldLabel" });
+        Assert.AreEqual("Text", gold.type);
+        Assert.AreEqual("1,200", gold.text);
+        Assert.IsFalse(gold.interactable, "a label takes no input");
+
+        // 비활성화, 투명, 화면 밖, 꺼진 팝업
+        Assert.IsFalse(One(dump, new UiSelector { name = "SoldOutButton" }).interactable);
+        Assert.IsFalse(One(dump, new UiSelector { name = "FadedPanel" }).visible);
+        Assert.IsFalse(One(dump, new UiSelector { name = "FadedText" }).visible, "a child of a transparent panel");
+        Assert.IsFalse(One(dump, new UiSelector { name = "OffscreenBadge" }).visible);
+        Assert.AreEqual(0, UiFinder.Find(dump, new UiSelector { name = "InfoPopup" }).Count, "display: none is like an inactive object");
+
+        // 스크롤 목록: 여섯 가운데 영역 안의 셋만 보인다
+        Assert.AreEqual("ScrollView", One(dump, new UiSelector { name = "ItemList" }).type);
+        List<UiMatch> items = UiFinder.Find(dump, new UiSelector { name = "Item" });
+        Assert.AreEqual(6, items.Count);
+        Assert.AreEqual(3, items.FindAll(item => item.node.visible).Count, dump.ToJson());
+
+        // 버튼이 아니어도 QaplayElement.Tappable로 알린 요소는 입력을 받는다
+        Assert.IsTrue(One(dump, new UiSelector { name = "Card" }).interactable);
+        Assert.IsFalse(One(dump, new UiSelector { name = "Cover" }).interactable);
+    }
+
+    [UnityTest]
+    public IEnumerator Tap_CoveredOrDisabledElements_AreRefusedWithTheSameReasons()
+    {
+        yield return Screen();
+        UiSystem ui = UiSystem.Registered;
+        UiDump dump = ui.Dump();
+
+        var covered = Assert.Throws<QaplayException>(() => ui.PointOf(dump, new UiSelector { name = "CoveredButton" }));
+        Assert.AreEqual("not_tappable", covered.code);
+        Assert.AreEqual("occluded", covered.reason);
+        StringAssert.Contains("Cover", covered.Message);
+        Assert.AreEqual("not_interactable", Assert.Throws<QaplayException>(() => ui.PointOf(dump, new UiSelector { name = "SoldOutButton" })).reason);
+        Assert.AreEqual("off_screen", Assert.Throws<QaplayException>(() => ui.PointOf(dump, new UiSelector { name = "OffscreenBadge" })).reason);
+        Assert.AreEqual("not_visible", Assert.Throws<QaplayException>(() => ui.PointOf(dump, new UiSelector { text = "투구" })).reason);
+
+        Vector2 point = ui.PointOf(dump, new UiSelector { id = "shop.buy" });
+        Assert.AreEqual(0.5f, point.x, 0.005f);
+        Assert.AreEqual(0.845f, point.y, 0.005f);
+    }
+
+    static IEnumerator Run(string yaml, System.Action<RuleResult> done)
+    {
+        RuleResult result = null;
+        yield return RuleRunner.Run(RuleReader.Read(yaml), AgentSession.Local().Call, r => result = r);
+        done(result);
+    }
+
+    static string Sample(string path) => File.ReadAllText(Application.dataPath + "/Sample/" + path);
+
+    static object Value(string key) => GameValueReader.Get(new[] { key })[key];
+
+    // uGUI 화면에서 통과하는 바로 그 규칙 파일들. 가상 터치가 UI Toolkit의 버튼에 실제로 닿는다
+    [UnityTest]
+    public IEnumerator SameRuleFiles_PassOnTheToolkitScreen()
+    {
+        yield return Screen();
+
+        RuleResult result = null;
+        yield return Run(Sample("Rules/shop.yaml"), r => result = r);
+        Assert.IsTrue(result.passed, "shop.yaml: " + result);
+        Assert.AreEqual(1100, Value("gold"), "the buy button was really pressed");
+        Assert.AreEqual(1, UiSystem.Registered.Dump().roots.Count, "reset rebuilt the UI Toolkit screen, not the uGUI one");
+        Assert.AreEqual("SampleShopToolkit", UiSystem.Registered.Dump().roots[0].name);
+
+        yield return Run(Sample("Rules/rapid-buy.yaml"), r => result = r);
+        Assert.IsTrue(result.passed, "rapid-buy.yaml: " + result);
+        Assert.AreEqual(700, Value("gold"));
+
+        // 심어 둔 버그도 같게 잡는다: 선물을 연타하면 요청이 누른 만큼 나간다
+        yield return Run(Sample("BuggyRules/rapid-gift.yaml"), r => result = r);
+        Assert.IsFalse(result.passed);
+        Assert.AreEqual("value_mismatch", result.code);
+        Assert.AreEqual("gift.requests: expected 1, got 5", result.message);
+    }
+
+    [UnityTest]
+    public IEnumerator Tap_ReachesListItemsAndElementsMarkedTappable()
+    {
+        yield return Screen();
+        RuleResult result = null;
+        yield return Run(
+            "- tapOn: { text: 방패, within: { name: ItemList } }\n" +
+            "- assertVisible: { name: SelectedLabel, text: 방패 }\n" +
+            "- tapOn: { name: Card }\n" +
+            "- assertVisible: { name: SelectedLabel, text: 카드 }\n" +
+            "- tapOn: { name: Item, index: 0 }\n" +
+            "- assertVisible: { name: SelectedLabel, text: 검 }\n", r => result = r);
+        Assert.IsTrue(result.passed, result.ToString());
+    }
+}

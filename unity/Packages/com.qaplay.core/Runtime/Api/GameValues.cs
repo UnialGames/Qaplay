@@ -5,6 +5,7 @@ using System.Runtime.CompilerServices;
 
 [assembly: InternalsVisibleTo("Qaplay.Core")]
 [assembly: InternalsVisibleTo("Qaplay.UGUI")]
+[assembly: InternalsVisibleTo("Qaplay.UIToolkit")]
 
 namespace Qaplay
 {
