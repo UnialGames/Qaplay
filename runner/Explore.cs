@@ -16,15 +16,24 @@ namespace Qaplay
 namespace Qaplay.Runner
 {
     /// <summary>
-    /// 다음에 누를 요소를 고르는 방법(전략). 지금은 무작위 하나다.
-    /// 새 방법(덜 가 본 곳 먼저 등)은 이것을 하나 더 만들어 ExploreStrategies에 넣는다.
+    /// 다음에 누를 요소를 고르는 방법(전략): 무작위(random), 덜 눌러 본 것 먼저(guided). 설정의 explore.strategy나 --strategy로 고른다.
+    /// 새 방법은 이것을 하나 더 만들어 ExploreStrategies에 넣는다.
     /// </summary>
     interface IExploreStrategy
     {
         string Name { get; }
 
-        /// <summary>지금 화면에서 누를 수 있는 것들(규칙 파일의 tapOn 줄) 가운데 하나의 번호.</summary>
-        int Pick(IReadOnlyList<string> candidates);
+        /// <summary>게임이 처음 상태로 돌아갔다. 다음 Pick은 앞의 탭에서 이어진 화면이 아니다.</summary>
+        void Begin();
+
+        /// <summary>
+        /// 지금 화면에서 누를 수 있는 것들(규칙 파일의 tapOn 줄) 가운데 하나의 번호.
+        /// screen은 그 화면이 어느 화면인지 가리는 값이다(누를 수 있는 요소가 같으면 같은 화면).
+        /// </summary>
+        int Pick(string screen, IReadOnlyList<string> candidates);
+
+        /// <summary>고른 것이 실제로 눌렸다. 가려져서 눌리지 않은 것은 알리지 않는다: 눌러 본 것으로 세면 안 된다.</summary>
+        void Tapped(string screen, string line);
     }
 
     /// <summary>아무것이나 누른다. 같은 시드와 같은 화면이면 같은 것을 고른다.</summary>
@@ -38,17 +47,91 @@ namespace Qaplay.Runner
         }
 
         public string Name => "random";
-        public int Pick(IReadOnlyList<string> candidates) => m_Random.Next(candidates.Count);
+
+        public void Begin()
+        {
+        }
+
+        public int Pick(string screen, IReadOnlyList<string> candidates) => m_Random.Next(candidates.Count);
+
+        public void Tapped(string screen, string line)
+        {
+        }
+    }
+
+    /// <summary>
+    /// 덜 눌러 본 것을 먼저 누른다. 차례로 본다: 어느 화면에서든 그 요소를 누른 횟수가 적은 것, 이 화면에서 누른 횟수가 적은 것,
+    /// 눌렀을 때 가는 화면을 덜 가 본 것(어디로 가는지 아직 모르는 것이 가장 먼저). 그래도 같으면 무작위다.
+    /// 무작위와 달리, 한 번도 눌러 보지 않은 요소가 화면에 있으면 그것부터 누른다.
+    /// </summary>
+    sealed class GuidedStrategy : IExploreStrategy
+    {
+        readonly Random m_Random;
+        // 요소를 누른 횟수(어느 화면에서든). 그 아래는 열쇠가 "화면 + 요소": 그 화면에서 그 요소를 누른 횟수와, 누른 뒤에 간 화면
+        readonly Dictionary<string, int> m_Everywhere = new Dictionary<string, int>();
+        readonly Dictionary<string, int> m_Taps = new Dictionary<string, int>();
+        readonly Dictionary<string, string> m_Leads = new Dictionary<string, string>();
+        readonly Dictionary<string, int> m_Visits = new Dictionary<string, int>();
+        string m_Last;
+
+        public GuidedStrategy(int seed)
+        {
+            m_Random = new Random(seed);
+        }
+
+        public string Name => "guided";
+
+        public void Begin() => m_Last = null;
+
+        public int Pick(string screen, IReadOnlyList<string> candidates)
+        {
+            // 앞에서 눌린 것이 이 화면으로 이끌었다. 눌리지 않아 같은 화면에서 다시 고르는 것은 세지 않는다
+            if (m_Last != null)
+            {
+                m_Leads[m_Last] = screen;
+                m_Visits[screen] = m_Visits.GetValueOrDefault(screen) + 1;
+                m_Last = null;
+            }
+
+            var best = new List<int>();
+            long least = long.MaxValue;
+            for (int n = 0; n < candidates.Count; n++)
+            {
+                string key = screen + "\n" + candidates[n];
+                // 화면이 조금만 달라져도(버튼 하나가 꺼짐) 다른 화면으로 세므로, 화면과 상관없이 센 횟수를 먼저 본다
+                long score = m_Everywhere.GetValueOrDefault(candidates[n]) * 1000000000000L + m_Taps.GetValueOrDefault(key) * 1000000L
+                             + (m_Leads.TryGetValue(key, out string leads) ? 1 + m_Visits.GetValueOrDefault(leads) : 0);
+                if (score < least)
+                {
+                    least = score;
+                    best.Clear();
+                }
+                if (score == least) best.Add(n);
+            }
+            return best[m_Random.Next(best.Count)];
+        }
+
+        public void Tapped(string screen, string line)
+        {
+            m_Last = screen + "\n" + line;
+            m_Taps[m_Last] = m_Taps.GetValueOrDefault(m_Last) + 1;
+            m_Everywhere[line] = m_Everywhere.GetValueOrDefault(line) + 1;
+        }
     }
 
     static class ExploreStrategies
     {
+        // 기본은 guided다: 샘플 게임에서 심어 둔 문제 셋을 모두 찾기까지 무작위의 절반쯤 눌렀다(docs/plan.md 11단계 조각 3)
+        public const string Default = "guided";
+        public static readonly string[] Names = { "guided", "random" };
+
         public static IExploreStrategy From(string name, int seed)
         {
             switch (name)
             {
                 case "random": return new RandomStrategy(seed);
-                default: throw new UsageException("--strategy must be random");
+                case "guided": return new GuidedStrategy(seed);
+                default: throw new UsageException("--strategy must be " + string.Join(" or ", Names));
             }
         }
     }
@@ -80,6 +163,8 @@ namespace Qaplay.Runner
             public List<Step> taps;
             /// <summary>찾았을 때의 탭 수(줄이기 전).</summary>
             public int found;
+            /// <summary>탐색을 시작하고 몇 번째 탭에서 찾았는지(눌리지 않은 시도 포함).</summary>
+            public int at;
             /// <summary>처음 상태에서 다시 돌려 같은 일이 났는지. 다시 돌리지 않았으면 null.</summary>
             public bool? reproduced;
             public int times = 1;
@@ -97,15 +182,27 @@ namespace Qaplay.Runner
         readonly List<Finding> m_Findings = new List<Finding>();
         // 문제를 낸 요소는 다시 누르지 않는다: 같은 것만 되풀이해 찾지 않고 다른 문제를 찾으러 간다
         readonly HashSet<string> m_Avoid = new HashSet<string>();
+        // 설정의 explore.avoid: 절대 누르지 않을 요소들(결제, 로그아웃 등). 걸린 요소의 안쪽도 누르지 않는다
+        readonly List<UiSelector> m_Never = new List<UiSelector>();
         AgentClient m_Client;
         Dictionary<string, object> m_Hello;
         // 방금 띄워서 이미 처음 상태인지, 지금까지 몇 번 처음으로 돌아갔는지
         bool m_Fresh;
-        int m_Begun;
+        int m_Begun, m_Taken;
         string m_Stopped;
 
-        Explore(Args args)
+        Explore(Args args, ProjectSettings settings)
         {
+            if (settings.Explore?.GetValueOrDefault("avoid") is List<object> never)
+                foreach (object entry in never)
+                {
+                    var map = (Dictionary<string, object>)entry;
+                    m_Never.Add(new UiSelector
+                    {
+                        id = map.GetValueOrDefault("id") as string, name = map.GetValueOrDefault("name") as string,
+                        type = map.GetValueOrDefault("type") as string, text = map.GetValueOrDefault("text") as string,
+                    });
+                }
             m_Args = args;
             m_Steps = args.Int("steps", 200);
             m_Depth = args.Int("depth", 25);
@@ -113,7 +210,7 @@ namespace Qaplay.Runner
             if (m_Steps < 1 || m_Depth < 1) throw new UsageException("--steps and --depth must be 1 or greater");
             // 시드를 주지 않으면 하나 정하고 알린다: 같은 시드로 다시 돌리면 같은 것을 누른다
             m_Seed = args.Given("seed") ? args.Int("seed", 0) : Environment.TickCount & 0xffff;
-            m_Strategy = ExploreStrategies.From(args.Get("strategy", "random"), m_Seed);
+            m_Strategy = ExploreStrategies.From(args.Get("strategy", ExploreStrategies.Default), m_Seed);
             m_Folder = Path.GetFullPath(args.Get("out", DefaultFolder));
             m_Bugs = BugStore.ForAutoReports(args);
             m_Target = GameTarget.From(args, GameLink.From(args), () => Program.Connect(args, m_Target, true));
@@ -121,8 +218,9 @@ namespace Qaplay.Runner
 
         public static int Run(Args args, ProjectSettings settings, IssueTrackers trackers)
         {
-            var explore = new Explore(args);
-            int taken = explore.Walk();
+            var explore = new Explore(args, settings);
+            explore.Walk();
+            int taken = explore.m_Taken;
             List<Finding> findings = explore.m_Findings;
             // 이번에 올린 버그를 이슈 관리 도구에도 보낸다. 보내지 못해도 탐색 결과는 그대로다
             if (explore.m_Bugs != null && settings.Issues != null && findings.Exists(f => f.bug != null)) BugCommands.Sync(explore.m_Bugs, settings, trackers);
@@ -137,23 +235,22 @@ namespace Qaplay.Runner
                     ["taps"] = taken, ["seed"] = explore.m_Seed, ["strategy"] = explore.m_Strategy.Name, ["stopped"] = explore.m_Stopped,
                     ["findings"] = findings.ConvertAll(f => (object)new Dictionary<string, object>
                     {
-                        ["kind"] = f.kind, ["message"] = f.First, ["found"] = f.found, ["steps"] = f.taps.Count, ["reproduced"] = f.reproduced,
+                        ["kind"] = f.kind, ["message"] = f.First, ["at"] = f.at, ["found"] = f.found, ["steps"] = f.taps.Count, ["reproduced"] = f.reproduced,
                         ["times"] = f.times, ["file"] = f.file, ["bug"] = f.bug,
                     }),
                 });
             return findings.Count == 0 ? 0 : 1;
         }
 
-        // 누르며 돌아다닌다. 누른 횟수(눌리지 않은 시도 포함)를 돌려준다
-        int Walk()
+        // 누르며 돌아다닌다. 누른 횟수(눌리지 않은 시도 포함)는 m_Taken에 센다
+        void Walk()
         {
-            int taken = 0;
             Console.WriteLine("exploring: up to " + m_Steps + " tap(s), seed " + m_Seed + ", strategy " + m_Strategy.Name);
             try
             {
                 m_Target.Launch();
                 m_Fresh = true;
-                while (taken < m_Steps && m_Stopped == null)
+                while (m_Taken < m_Steps && m_Stopped == null)
                 {
                     var taps = new List<Step>();
                     List<string> begin = null;
@@ -161,21 +258,25 @@ namespace Qaplay.Runner
                     try
                     {
                         begin = Begin(out note);
+                        m_Strategy.Begin();
                         // 이 화면에서 눌러 봤는데 눌리지 않은 것(가려짐 등). 무엇이든 눌리면 화면이 바뀌었을 수 있어 비운다
                         var blocked = new HashSet<string>();
-                        while (taken < m_Steps && taps.Count < m_Depth)
+                        while (m_Taken < m_Steps && taps.Count < m_Depth)
                         {
                             UiDump dump = Dump();
-                            var candidates = new List<Step>();
-                            Candidates(dump, dump.roots, blocked, candidates);
+                            var all = new List<Step>();
+                            Candidates(dump, dump.roots, Never(dump), all);
+                            // 어느 화면인지는 누를 수 있는 요소 전부로 가린다. 고르는 것은 그 가운데 아직 눌러 볼 만한 것이다
+                            string screen = string.Join("\n", all.ConvertAll(c => c.line));
+                            List<Step> candidates = all.FindAll(c => !m_Avoid.Contains(c.line) && !blocked.Contains(c.line));
                             if (candidates.Count == 0)
                             {
                                 // 처음 상태인데 누를 것이 없으면 더 할 일이 없다. 가다가 막힌 것이면 처음으로 돌아간다
                                 if (taps.Count == 0) m_Stopped = "nothing left to tap";
                                 break;
                             }
-                            Step step = candidates[m_Strategy.Pick(candidates.ConvertAll(c => c.line))];
-                            taken++;
+                            Step step = candidates[m_Strategy.Pick(screen, candidates.ConvertAll(c => c.line))];
+                            m_Taken++;
                             // 누르는 도중에 게임이 죽으면 이 탭이 마지막 스텝이다
                             taps.Add(step);
                             string happened = Tap(step.selector, 0);
@@ -186,6 +287,7 @@ namespace Qaplay.Runner
                                 continue;
                             }
                             blocked.Clear();
+                            m_Strategy.Tapped(screen, step.line);
                             if (happened.Length == 0) continue;
                             Found("exception", happened, begin, taps, note, null);
                             break;
@@ -205,7 +307,6 @@ namespace Qaplay.Runner
                 m_Client?.Dispose();
                 m_Target.Stop(null, false);
             }
-            return taken;
         }
 
         // ---- 게임을 다루는 조각들: 찾을 때와 다시 돌릴 때 함께 쓴다 ----
@@ -286,18 +387,28 @@ namespace Qaplay.Runner
         }
 
         // 보이고 입력을 받는 요소들. 적는 셀렉터는 사람의 조작을 기록할 때와 같은 방법으로 정한다(재생하면 그 요소 하나가 걸린다)
-        void Candidates(UiDump dump, List<UiNode> nodes, HashSet<string> blocked, List<Step> into)
+        static void Candidates(UiDump dump, List<UiNode> nodes, HashSet<UiNode> never, List<Step> into)
         {
             foreach (UiNode node in nodes)
             {
+                if (never.Contains(node)) continue; // 그 안쪽도 누르지 않는다
                 if (node.visible && node.interactable)
                 {
                     UiSelector selector = RuleRecorder.SelectorFor(dump, node);
-                    string line = RuleRecorder.TapLine(selector);
-                    if (!m_Avoid.Contains(line) && !blocked.Contains(line)) into.Add(new Step { line = line, selector = selector });
+                    into.Add(new Step { line = RuleRecorder.TapLine(selector), selector = selector });
                 }
-                Candidates(dump, node.children, blocked, into);
+                Candidates(dump, node.children, never, into);
             }
+        }
+
+        // 지금 화면에서 설정의 "누르지 않을 요소"에 걸리는 것들
+        HashSet<UiNode> Never(UiDump dump)
+        {
+            var never = new HashSet<UiNode>();
+            foreach (UiSelector selector in m_Never)
+                foreach (UiMatch match in UiFinder.Find(dump, selector))
+                    never.Add(match.node);
+            return never;
         }
 
         // ---- 찾은 것: 확인하고, 줄이고, 남기고, 올린다 ----
@@ -316,7 +427,7 @@ namespace Qaplay.Runner
                 return;
             }
 
-            var finding = new Finding { kind = kind, name = name, evidence = evidence, begin = begin, taps = new List<Step>(taps), found = taps.Count, note = note, log = log };
+            var finding = new Finding { kind = kind, name = name, evidence = evidence, begin = begin, taps = new List<Step>(taps), found = taps.Count, at = m_Taken, note = note, log = log };
             finding.file = Path.Combine(m_Folder, name + ".yaml");
             m_Findings.Add(finding);
             Console.WriteLine("  finding " + m_Findings.Count + ": " + kind + " after " + finding.found + " tap(s): " + finding.First);

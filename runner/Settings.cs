@@ -15,13 +15,18 @@ namespace Qaplay.Runner
     {
         public const string DefaultFile = "qaplay.json";
 
-        static readonly string[] TopKeys = { "target", "rules", "run", "reports", "retention", "dashboard", "bugs", "bugReport", "ui", "connect", "issues", "artifacts", "exceptions", "sheet" };
+        static readonly string[] TopKeys = { "target", "rules", "run", "reports", "retention", "dashboard", "bugs", "bugReport", "ui", "connect", "explore", "issues", "artifacts", "exceptions", "sheet" };
         static readonly string[] TargetKeys = { "kind", "app", "appArgs", "device", "package" };
         static readonly string[] Kinds = { "editor", "pc", "android", "ios" };
         // run 아래의 값과, 그것이 대신하는 명령줄 옵션
         static readonly Dictionary<string, string> RunKeys = new Dictionary<string, string>
         {
             ["retries"] = "retries", ["freezeSeconds"] = "freeze-seconds", ["launchSeconds"] = "launch-seconds", ["port"] = "port",
+        };
+        // explore 아래의 수와, 그것이 대신하는 명령줄 옵션
+        static readonly Dictionary<string, string> ExploreKeys = new Dictionary<string, string>
+        {
+            ["steps"] = "steps", ["depth"] = "depth", ["replays"] = "replays",
         };
         // 맨 위의 경로 값과, 그것이 대신하는 명령줄 옵션
         static readonly Dictionary<string, string> PathKeys = new Dictionary<string, string>
@@ -126,6 +131,31 @@ namespace Qaplay.Runner
                 if (map.TryGetValue("port", out object port) && (!(port is double number) || number != Math.Floor(number) || number < 1 || number > 65535))
                     throw new FormatException("connect.port must be from 1 to 65535");
             }
+            // 자동 탐색: 고르는 방법, 횟수, 절대 누르지 않을 요소
+            if (m_Json.TryGetValue("explore", out object explore))
+            {
+                var map = explore as Dictionary<string, object> ?? throw new FormatException("\"explore\" must be an object");
+                Known(map, new[] { "strategy", "steps", "depth", "replays", "avoid" }, "explore.");
+                if (map.TryGetValue("strategy", out object strategy) && Array.IndexOf(ExploreStrategies.Names, strategy as string) < 0)
+                    throw new FormatException("explore.strategy must be " + string.Join(" or ", ExploreStrategies.Names));
+                foreach (KeyValuePair<string, string> pair in ExploreKeys)
+                {
+                    int least = pair.Key == "replays" ? 0 : 1;
+                    if (map.TryGetValue(pair.Key, out object value) && (!(value is double number) || number != Math.Floor(number) || number < least || number > int.MaxValue))
+                        throw new FormatException("explore." + pair.Key + " must be a whole number, " + least + " or greater");
+                }
+                if (map.TryGetValue("avoid", out object avoid))
+                {
+                    const string shape = "explore.avoid must be a list of elements never to tap, each by id, name, type or text: [{\"id\": \"shop.pay\"}, {\"text\": \"Log out\"}]";
+                    foreach (object entry in avoid as List<object> ?? throw new FormatException(shape))
+                    {
+                        if (!(entry is Dictionary<string, object> selector) || selector.Count == 0) throw new FormatException(shape);
+                        Known(selector, new[] { "id", "name", "type", "text" }, "explore.avoid: ");
+                        foreach (object value in selector.Values)
+                            if (!(value is string text) || text.Length == 0) throw new FormatException(shape);
+                    }
+                }
+            }
             // 이슈 관리 도구: 종류가 무엇이든 type이 있어야 한다. 나머지는 그 도구(모듈)가 쓸 때 확인한다
             if (m_Json.TryGetValue("issues", out object issues)
                 && !(issues is Dictionary<string, object> map2 && map2.GetValueOrDefault("type") is string))
@@ -188,6 +218,9 @@ namespace Qaplay.Runner
         /// <summary>대시보드의 설정(DashboardView가 읽는다). 적지 않았으면 null.</summary>
         public Dictionary<string, object> Dashboard => m_Json.GetValueOrDefault("dashboard") as Dictionary<string, object>;
 
+        /// <summary>자동 탐색의 설정(Explore가 읽는다). 적지 않았으면 null.</summary>
+        public Dictionary<string, object> Explore => m_Json.GetValueOrDefault("explore") as Dictionary<string, object>;
+
         /// <summary>버그를 올리는 이슈 관리 도구(IssueSync가 읽는다). 잇지 않았으면 null.</summary>
         public Dictionary<string, object> Issues => m_Json.GetValueOrDefault("issues") as Dictionary<string, object>;
 
@@ -210,6 +243,12 @@ namespace Qaplay.Runner
                     args.Fallback(pair.Value, PathOf(path.Trim()));
 
             if (Dashboard?.GetValueOrDefault("port") is double port) args.Fallback("listen", ((int)port).ToString(CultureInfo.InvariantCulture));
+            if (Explore != null)
+            {
+                if (Explore.GetValueOrDefault("strategy") is string strategy) args.Fallback("strategy", strategy);
+                foreach (KeyValuePair<string, string> pair in ExploreKeys)
+                    if (Explore.GetValueOrDefault(pair.Key) is double count) args.Fallback(pair.Value, ((long)count).ToString(CultureInfo.InvariantCulture));
+            }
             if (m_Json.GetValueOrDefault("connect") is Dictionary<string, object> connect)
             {
                 if (connect.GetValueOrDefault("from") is string from) args.Fallback("connect-from", from);
@@ -348,6 +387,7 @@ namespace Qaplay.Runner
             string uiSystems = settings.m_Json.GetValueOrDefault("ui") is List<object> chosen ? string.Join(", ", chosen) : null;
             values["ui"] = uiSystems;
             Console.WriteLine("ui: " + (uiSystems ?? "(every UI system: ugui, uitk)"));
+            Show("exploreStrategy", "strategy", ExploreStrategies.Default);
             string issues = settings.Issues?.GetValueOrDefault("type") as string;
             values["issues"] = issues;
             Console.WriteLine("issues: " + (issues ?? "(bugs are kept on this PC only)"));

@@ -22,6 +22,7 @@ namespace Qaplay.Runner
         {
             readonly string m_Boom; // exception, once(처음 한 번만 예외), crash
             readonly bool m_HasReset, m_Empty;
+            readonly int m_Decoys;
             bool m_Popup;
             int m_Booms;
             public readonly List<string> tapped = new List<string>();
@@ -29,8 +30,9 @@ namespace Qaplay.Runner
             public readonly List<string> asked = new List<string>();
             public readonly int port;
 
-            public FakeShop(string boom, bool hasReset, bool empty = false)
+            public FakeShop(string boom, bool hasReset, bool empty = false, int decoys = 0)
             {
+                m_Decoys = decoys;
                 m_Boom = boom;
                 m_HasReset = hasReset;
                 m_Empty = empty;
@@ -67,6 +69,8 @@ namespace Qaplay.Runner
                 // 이름과 글자가 같은 둘: 순서(index)로 적어야 한다
                 canvas.children.Add(Node("Item", "Button", "A"));
                 canvas.children.Add(Node("Item", "Button", "A"));
+                // 눌러도 아무 일 없는 버튼들
+                for (int n = 0; n < m_Decoys; n++) canvas.children.Add(Node("Decoy" + n, "Button"));
                 canvas.children.Add(Node("Hidden", "Button", visible: false));
                 canvas.children.Add(Node("Disabled", "Button", interactable: false));
                 if (!m_Popup) return dump;
@@ -135,13 +139,19 @@ namespace Qaplay.Runner
             }
         }
 
-        static int Explore(TextWriter said, params string[] argv)
+        static int Explore(TextWriter said, params string[] argv) => ExploreWith(null, said, argv);
+
+        // 설정 파일이 있으면 러너가 하듯 그 값을 명령의 값으로 넣고 돌린다
+        static int ExploreWith(string settingsFile, TextWriter said, params string[] argv)
         {
             TextWriter output = Console.Out;
             Console.SetOut(said);
             try
             {
-                return Runner.Explore.Run(new Args(argv), ProjectSettings.Load(Path.Combine(Path.GetTempPath(), "qaplay-selftest-no-settings.json")), null);
+                var args = new Args(argv);
+                ProjectSettings settings = ProjectSettings.Load(settingsFile ?? Path.Combine(Path.GetTempPath(), "qaplay-selftest-no-settings.json"));
+                settings.ApplyTo(args);
+                return Runner.Explore.Run(args, settings, null);
             }
             finally
             {
@@ -159,6 +169,7 @@ namespace Qaplay.Runner
         public static void Run()
         {
             Shrinking();
+            Guided();
             string folder = Path.Combine(Path.GetTempPath(), "qaplay-selftest-" + Guid.NewGuid().ToString("N"));
             const string seed = "5";
             try
@@ -167,7 +178,7 @@ namespace Qaplay.Runner
                 var shop = new FakeShop("exception", true);
                 var said = new StringWriter();
                 string found = Path.Combine(folder, "a");
-                int code = Explore(said, "explore", "--port", shop.port.ToString(), "--seed", seed, "--steps", "80", "--replays", "0", "--out", found, "--bugs", "off");
+                int code = Explore(said, "explore", "--port", shop.port.ToString(), "--strategy", "random", "--seed", seed, "--steps", "80", "--replays", "0", "--out", found, "--bugs", "off");
                 Check(code == 1, "an exception is found; exit code 1: " + said);
                 string file = Only(found, "explore-exception-Boom-*.yaml");
                 string raw = File.ReadAllText(file);
@@ -192,7 +203,7 @@ namespace Qaplay.Runner
                 shop = new FakeShop("exception", true);
                 said = new StringWriter();
                 string bugs = Path.Combine(folder, "bugs");
-                Explore(said, "explore", "--port", shop.port.ToString(), "--seed", seed, "--steps", "80", "--out", Path.Combine(folder, "b"), "--bugs", bugs);
+                Explore(said, "explore", "--port", shop.port.ToString(), "--strategy", "random", "--seed", seed, "--steps", "80", "--out", Path.Combine(folder, "b"), "--bugs", bugs);
                 file = Only(Path.Combine(folder, "b"), "explore-exception-Boom-*.yaml");
                 string text = File.ReadAllText(file);
                 Check(text.EndsWith("---\n- reset: all\n- seed: " + seed + "\n- tapOn: { id: home.open }\n- tapOn: { name: BoomButton }\n"),
@@ -207,19 +218,19 @@ namespace Qaplay.Runner
                 // 같은 시드면 같은 것을 누르고, 같은 문제는 같은 버그로 모인다
                 var again = new FakeShop("exception", true);
                 said = new StringWriter();
-                Explore(said, "explore", "--port", again.port.ToString(), "--seed", seed, "--steps", "80", "--out", Path.Combine(folder, "again"), "--bugs", bugs);
+                Explore(said, "explore", "--port", again.port.ToString(), "--strategy", "random", "--seed", seed, "--steps", "80", "--out", Path.Combine(folder, "again"), "--bugs", bugs);
                 Check(File.ReadAllText(Only(Path.Combine(folder, "again"), "explore-exception-Boom-*.yaml")) == text && string.Join(",", again.tapped) == string.Join(",", shop.tapped),
                     "the same seed taps the same things");
                 Check(said.ToString().Contains("bug 0001 seen 2 times") && !Directory.Exists(Path.Combine(bugs, "0002")), "the same problem found again is the same bug: " + said);
                 var other = new FakeShop("exception", true);
-                Explore(new StringWriter(), "explore", "--port", other.port.ToString(), "--seed", "4", "--steps", "80", "--out", Path.Combine(folder, "other"), "--bugs", "off");
+                Explore(new StringWriter(), "explore", "--port", other.port.ToString(), "--strategy", "random", "--seed", "4", "--steps", "80", "--out", Path.Combine(folder, "other"), "--bugs", "off");
                 Check(string.Join(",", other.tapped) != string.Join(",", shop.tapped), "another seed taps other things");
 
                 // ---- 다시 돌리니 나지 않는 것: 줄이지 않고 그대로 남기되 그렇게 적는다. 버그로 올리지 않는다 ----
                 var once = new FakeShop("once", true);
                 said = new StringWriter();
                 bugs = Path.Combine(folder, "bugs-once");
-                code = Explore(said, "explore", "--port", once.port.ToString(), "--seed", seed, "--steps", "80", "--out", Path.Combine(folder, "once"), "--bugs", bugs);
+                code = Explore(said, "explore", "--port", once.port.ToString(), "--strategy", "random", "--seed", seed, "--steps", "80", "--out", Path.Combine(folder, "once"), "--bugs", bugs);
                 text = File.ReadAllText(Only(Path.Combine(folder, "once"), "explore-exception-Boom-*.yaml"));
                 Check(code == 1 && text.Contains("# reproduced: no.") && Array.FindAll(text.Split('\n'), line => line.StartsWith("- tapOn:")).Length == taps,
                     "what does not happen again is kept as it was found, and marked: " + text);
@@ -228,7 +239,7 @@ namespace Qaplay.Runner
                 // ---- 되돌릴 방법이 없는 게임에 붙었을 때: 이어서 누르고, 처음 상태가 아니라고 파일에 적는다. 다시 돌려 볼 수 없다 ----
                 var stateful = new FakeShop("exception", false);
                 said = new StringWriter();
-                Explore(said, "explore", "--port", stateful.port.ToString(), "--seed", seed, "--steps", "80", "--out", Path.Combine(folder, "noreset"), "--bugs", "off");
+                Explore(said, "explore", "--port", stateful.port.ToString(), "--strategy", "random", "--seed", seed, "--steps", "80", "--out", Path.Combine(folder, "noreset"), "--bugs", "off");
                 text = File.ReadAllText(Only(Path.Combine(folder, "noreset"), "explore-exception-Boom-*.yaml"));
                 Check(text.Contains("# note: the game has no reset and the runner did not start it") && !text.Contains("- reset") && !text.Contains("# reproduced"),
                     "a path that may not start from the first state says so, and is not replayed");
@@ -236,7 +247,7 @@ namespace Qaplay.Runner
                 // ---- 크래시: 연결이 끊긴다. 붙기만 한 게임은 다시 띄울 수 없어 거기서 멈춘다 ----
                 var crashing = new FakeShop("crash", true);
                 said = new StringWriter();
-                code = Explore(said, "explore", "--port", crashing.port.ToString(), "--seed", seed, "--steps", "80", "--out", Path.Combine(folder, "crash"), "--bugs", "off");
+                code = Explore(said, "explore", "--port", crashing.port.ToString(), "--strategy", "random", "--seed", seed, "--steps", "80", "--out", Path.Combine(folder, "crash"), "--bugs", "off");
                 text = File.ReadAllText(Path.Combine(folder, "crash", "explore-crash-BoomButton.yaml"));
                 Check(code == 1 && text.TrimEnd().EndsWith("- tapOn: { name: BoomButton }") && !text.Contains("# reproduced"), "a crash is saved with the tap that was in flight, named after the element");
                 Check(said.ToString().Contains("stopped: the game is gone and the runner did not start it"), "and exploring stops with what to do: " + said);
@@ -248,6 +259,44 @@ namespace Qaplay.Runner
                 Check(code == 0 && said.ToString().Contains("stopped: nothing left to tap") && said.ToString().Contains("explored 0 tap(s): 0 finding(s)") && !Directory.Exists(Path.Combine(folder, "blank")),
                     "nothing to tap: no findings, exit code 0: " + said);
 
+                // ---- 덜 눌러 본 것 먼저(guided): 한 번도 누르지 않은 요소가 있으면 그것부터 누른다. 아무 일 없는 버튼이 많아도 곧 닿는다 ----
+                int guidedWorst = 0, guidedSum = 0, randomSum = 0;
+                for (int n = 1; n <= 10; n++)
+                    foreach (string strategy in new[] { "guided", "random" })
+                    {
+                        var busy = new FakeShop("exception", true, false, 8);
+                        Explore(new StringWriter(), "explore", "--port", busy.port.ToString(), "--strategy", strategy, "--seed", n.ToString(), "--steps", "400", "--replays", "0",
+                            "--out", Path.Combine(folder, "busy"), "--bugs", "off");
+                        int at = busy.asked.IndexOf("{\"name\":\"BoomButton\"}") + 1;
+                        Check(at > 0, strategy + " finds it within 400 taps (seed " + n + ")");
+                        if (strategy == "random") randomSum += at;
+                        else
+                        {
+                            guidedSum += at;
+                            guidedWorst = Math.Max(guidedWorst, at);
+                        }
+                    }
+                if (Environment.GetEnvironmentVariable("QAPLAY_SELFTEST_SAY") != null)
+                    Console.Error.WriteLine("explore, 13 elements, 10 seeds: guided " + guidedSum + " taps in all (worst " + guidedWorst + "), random " + randomSum);
+                Check(guidedWorst <= 26, "guided gets to every element in about two rounds of them (13 elements, worst " + guidedWorst + ")");
+                Check(guidedSum < randomSum, "and sooner than random over ten seeds (" + guidedSum + " against " + randomSum + ")");
+
+                // ---- 설정: 고르는 방법과 횟수는 설정에서 오고, 누르지 않을 요소는 그 안쪽까지 절대 누르지 않는다 ----
+                string settingsFile = Path.Combine(folder, "qaplay.json");
+                File.WriteAllText(settingsFile, "{\"explore\": {\"strategy\": \"random\", \"steps\": 40, \"replays\": 0, \"avoid\": [{\"name\": \"Popup\"}, {\"text\": \"A\"}]}}");
+                var careful = new FakeShop("exception", true);
+                said = new StringWriter();
+                code = ExploreWith(settingsFile, said, "explore", "--port", careful.port.ToString(), "--seed", seed, "--out", Path.Combine(folder, "careful"), "--bugs", "off");
+                Check(said.ToString().Contains("exploring: up to 40 tap(s), seed " + seed + ", strategy random"), "the strategy and the counts come from the settings: " + said);
+                Check(code == 0 && careful.tapped.Contains("OpenButton") && !careful.asked.Exists(a => a.Contains("BoomButton") || a.Contains("CloseButton") || a.Contains("Item")),
+                    "what the settings say never to tap is never tapped, nor anything inside it: " + string.Join(" ", careful.asked));
+                said = new StringWriter();
+                ExploreWith(settingsFile, said, "explore", "--port", careful.port.ToString(), "--strategy", "guided", "--steps", "3", "--seed", seed, "--out", Path.Combine(folder, "careful"), "--bugs", "off");
+                Check(said.ToString().Contains("up to 3 tap(s), seed " + seed + ", strategy guided"), "the command line wins over the settings");
+                said = new StringWriter();
+                Explore(said, "explore", "--port", blank.port.ToString(), "--seed", seed, "--out", Path.Combine(folder, "blank"), "--bugs", "off");
+                Check(said.ToString().Contains("strategy guided"), "guided is the default");
+
                 foreach (string[] bad in new[] { new[] { "explore", "--strategy", "clever" }, new[] { "explore", "--steps", "0" }, new[] { "explore", "--depth", "0" } })
                 {
                     try { Explore(new StringWriter(), bad); Check(false, "bad usage is refused: " + string.Join(" ", bad)); }
@@ -257,6 +306,27 @@ namespace Qaplay.Runner
             finally
             {
                 if (Directory.Exists(folder)) Directory.Delete(folder, true);
+            }
+        }
+
+        // 전략만 따로: 덜 눌러 본 것 먼저
+        static void Guided()
+        {
+            string[] both = { "a", "b" };
+            for (int seed = 1; seed <= 20; seed++)
+            {
+                // 고른 것이 가려져 눌리지 않았으면(Tapped가 오지 않는다) 눌러 본 것으로 세지 않는다: 다른 것이 눌린 뒤에도 그것이 먼저다
+                var guided = new GuidedStrategy(seed);
+                guided.Begin();
+                int missed = guided.Pick("screen", both);
+                guided.Tapped("screen", both[1 - missed]);
+                Check(guided.Pick("screen", both) == missed, "a tap that did not land is not counted as tapped (seed " + seed + ")");
+                // 눌러 본 것보다 한 번도 누르지 않은 것이 먼저다. 화면이 달라도 그렇다
+                guided.Tapped("screen", both[missed]);
+                Check(guided.Pick("another screen", new[] { "a", "b", "c" }) == 2, "an element never tapped anywhere comes first");
+                guided.Tapped("another screen", "c");
+                // 모두 눌러 봤으면 이 화면에서 덜 누른 것이 먼저다
+                Check(guided.Pick("another screen", new[] { "a", "c" }) == 0, "then the one tapped less on this screen");
             }
         }
 

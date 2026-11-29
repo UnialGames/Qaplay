@@ -77,6 +77,9 @@ namespace Qaplay.Runner
                              "{\"ui\": []}", "{\"ui\": [\"imgui\"]}", "{\"ui\": \"uitk\"}",
                              "{\"connect\": \"game\"}", "{\"connect\": {\"from\": \"both\"}}", "{\"connect\": {\"port\": 0}}", "{\"connect\": {\"host\": \"\"}}",
                              "{\"connect\": {\"token\": \"secret\"}}", "{\"connect\": {\"listen\": 1}}",
+                             "{\"explore\": \"guided\"}", "{\"explore\": {\"strategy\": \"clever\"}}", "{\"explore\": {\"steps\": 0}}", "{\"explore\": {\"replays\": -1}}",
+                             "{\"explore\": {\"speed\": 1}}", "{\"explore\": {\"avoid\": \"shop.pay\"}}", "{\"explore\": {\"avoid\": [{}]}}",
+                             "{\"explore\": {\"avoid\": [{\"within\": \"x\"}]}}", "{\"explore\": {\"avoid\": [{\"id\": \"\"}]}}",
                          })
                 {
                     File.WriteAllText(file, bad);

@@ -47,12 +47,14 @@ namespace Qaplay.Runner
             "                      messages go to stderr\n" +
             "  qaplay serve [--listen PORT] [-- command...]\n" +
             "                                       relay for Python scripts; with a command, run it and exit with its code\n" +
-            "  qaplay explore [--steps N] [--seed N] [--depth N] [--replays N] [--out DIR]\n" +
+            "  qaplay explore [--steps N] [--seed N] [--strategy guided|random] [--depth N] [--replays N] [--out DIR]\n" +
             "                                       tap what can be tapped, looking for an exception, a crash or a freeze (default 200 taps).\n" +
             "                                       Each one found is replayed from the first state to see that it happens again, shortened to the taps\n" +
             "                                       that are needed (at most --replays replays each, default 30; 0 to skip), saved as a rule file in DIR\n" +
             "                                       (default qaplay-explore) that qaplay run replays, and registered as a bug if it was reproduced.\n" +
             "                                       It starts over from the first state every --depth taps (default 25); the same --seed taps the same things.\n" +
+            "                                       guided (the default) taps what was tapped least first; random taps anything.\n" +
+            "                                       What must never be tapped (payment, log out) goes in the settings: explore.avoid\n" +
             "                                       Exit code 1 if anything was found\n" +
             "  qaplay devices [--platform ios]      list Android devices, or iOS devices (on a Mac)\n" +
             "  qaplay token [new]                   the token a game shows when it connects to the runner (--connect-from game): is there one,\n" +

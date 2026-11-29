@@ -38,7 +38,7 @@ namespace Qaplay.Editor
         static readonly Dictionary<Page, string[]> Keywords = new Dictionary<Page, string[]>
         {
             [Page.Start] = new[] { "qaplay", "QA", "setup", "시작" },
-            [Page.Game] = new[] { "QAPLAY", "QA build", "Android", "iOS", "device", "PC build", "rules", "retries", "port", "uGUI", "UI Toolkit", "connection", "token", "remote" },
+            [Page.Game] = new[] { "QAPLAY", "QA build", "Android", "iOS", "device", "PC build", "rules", "retries", "port", "uGUI", "UI Toolkit", "connection", "token", "remote", "explore", "crash" },
             [Page.Sheet] = new[] { "sheet", "Google Sheets", "Excel", "CSV", "TC" },
             [Page.Reports] = new[] { "reports", "retention", "dashboard", "trend" },
             [Page.Bugs] = new[] { "bugs", "F12", "Jira", "issue", "report" },
@@ -146,6 +146,7 @@ namespace Qaplay.Editor
                         DrawRules();
                         DrawUiSystems();
                         DrawRun();
+                        DrawExplore();
                         break;
                     case Page.Sheet:
                         if (runner) m_Sheet.OnGUI(m_Settings);

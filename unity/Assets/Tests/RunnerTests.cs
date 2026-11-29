@@ -1008,7 +1008,7 @@ public class RunnerTests
         using (var quiet = new QuietExceptions(m_Server, SampleException))
         {
             string found = Path.Combine(m_Temp, "found");
-            yield return RunQaplay("explore", "--port", Port, "--seed", "1", "--steps", "120", "--out", found);
+            yield return RunQaplay("explore", "--port", Port, "--strategy", "random", "--seed", "1", "--steps", "120", "--out", found);
 
             Assert.AreEqual(1, m_ExitCode, m_Output);
             StringAssert.Contains("exception after", m_Output);
