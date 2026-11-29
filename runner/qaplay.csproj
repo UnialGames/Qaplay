@@ -17,6 +17,11 @@
     <Compile Include="..\unity\Packages\com.qaplay.core\Runtime\RuleReader.cs" Link="Shared\RuleReader.cs" />
     <Compile Include="..\unity\Packages\com.qaplay.core\Runtime\RuleRunner.cs" Link="Shared\RuleRunner.cs" />
     <Compile Include="..\unity\Packages\com.qaplay.core\Runtime\RuleChecker.cs" Link="Shared\RuleChecker.cs" />
+    <!-- 자동 탐색: 화면의 요소(dump)를 읽고, 누른 요소를 기록과 같은 셀렉터로 적는다 -->
+    <Compile Include="..\unity\Packages\com.qaplay.core\Runtime\UiNode.cs" Link="Shared\UiNode.cs" />
+    <Compile Include="..\unity\Packages\com.qaplay.core\Runtime\UiFinder.cs" Link="Shared\UiFinder.cs" />
+    <Compile Include="..\unity\Packages\com.qaplay.core\Runtime\RuleRecorder.cs" Link="Shared\RuleRecorder.cs" />
+    <Compile Include="..\unity\Packages\com.qaplay.core\Runtime\QaplayException.cs" Link="Shared\QaplayException.cs" />
   </ItemGroup>
   <!-- 대시보드의 화면. 실행 파일 안에 넣어 둔다 -->
   <ItemGroup>

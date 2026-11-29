@@ -13,6 +13,19 @@ namespace Qaplay
         public UiSelector within;
         /// <summary>다른 조건에 걸린 요소들 중 문서 순서로 몇 번째인지(0부터).</summary>
         public int? index;
+
+        /// <summary>프로토콜의 셀렉터 형식(5절)으로 바꾼다.</summary>
+        public Dictionary<string, object> ToData()
+        {
+            var data = new Dictionary<string, object>();
+            if (id != null) data["id"] = id;
+            if (name != null) data["name"] = name;
+            if (type != null) data["type"] = type;
+            if (text != null) data["text"] = text;
+            if (within != null) data["within"] = within.ToData();
+            if (index != null) data["index"] = index.Value;
+            return data;
+        }
     }
 
     /// <summary>검색에 걸린 요소. path는 사람이 위치를 알아보기 위한 표시용이다.</summary>

@@ -35,6 +35,7 @@ namespace Qaplay.Runner
             TargetsSelfTest.Run();
             LinkSelfTest.Run();
             IosSelfTest.Run();
+            ExploreSelfTest.Run();
             CoreAlone();
             // 설치된 모듈(러너 옆 modules 폴더)의 검사
             var ran = new List<string>();

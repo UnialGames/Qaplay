@@ -41,6 +41,7 @@ runner/bin/Release/net10.0/qaplay run unity/Assets/Sample/Rules/shop.yaml
 | `qaplay device --seconds 10` | OS에서만 알 수 있는 기기 지표를 보여 준다: CPU 사용률, 그리고 Android에서는 PSS, 발열 단계, 배터리. `--device`(Android)나 `--app`(PC 빌드)이 있어야 한다. 규칙의 `assertDevice`에 적을 예산을 정할 때 본다 |
 | `qaplay serve -- python 스크립트.py` | Python 스크립트를 실행한다. 러너가 게임과의 사이를 중계한다 |
 | `qaplay bugs ...` | 버그 리포트. 게임에서 건 제보(F12, 세 손가락 1초)를 가져오고(`pull`), 고치고(`set`), 회귀 규칙으로 만들고(`promote`), 고쳐졌는지 확인한다(`verify`) |
+| `qaplay explore --steps 200` | 화면의 요소를 스스로 눌러 가며 예외, 크래시, 프리징을 찾고, 찾으면 거기까지의 경로를 규칙 파일로 남긴다(`qaplay-explore`). 그 파일은 `qaplay run`으로 다시 돌릴 수 있다([자동 탐색](docs/explore.md)) |
 | `qaplay devices` | 연결된 Android 기기를 보여 준다. 다른 명령에 `--device 시리얼`을 붙이면 그 기기에 붙는다. `--platform ios`를 붙이면 iOS 기기다(Mac에서) |
 
 - 게임에서 C# 예외, 크래시, 프리징이 나면 그 규칙은 실패다(`exception`, `crash`, `freeze`). `--app 게임.exe`(PC 빌드)나 `--device 시리얼 --package 패키지`(Android), `--platform ios --device UDID --package 번들ID`(iOS, Mac에서)로 러너가 게임을 직접 띄우게 하면, 죽거나 멈춘 게임의 로그를 남기고 다시 띄워 남은 규칙을 이어 간다
@@ -83,6 +84,7 @@ with qaplay.connect() as game:
 - [시트 연동](docs/sheet.md)
 - [실행 리포트](docs/reports.md)
 - [CI에서 돌리기](docs/ci.md)
+- [자동 탐색](docs/explore.md)
 - [iOS 기기에서 돌리기](docs/ios.md) (작성만 했고 Mac과 기기에서는 아직 확인하지 않았다)
 - [AI 도구용 안내](unity/Packages/com.qaplay.core/Documentation~/ai-guide.md)
 - [Mock 연결 안내](unity/Packages/com.qaplay.core/Documentation~/mock-guide.md)

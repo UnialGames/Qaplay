@@ -47,6 +47,11 @@ namespace Qaplay.Runner
             "                      messages go to stderr\n" +
             "  qaplay serve [--listen PORT] [-- command...]\n" +
             "                                       relay for Python scripts; with a command, run it and exit with its code\n" +
+            "  qaplay explore [--steps N] [--seed N] [--depth N] [--out DIR]\n" +
+            "                                       tap what can be tapped, looking for an exception, a crash or a freeze (default 200 taps).\n" +
+            "                                       Each one found is saved as a rule file in DIR (default qaplay-explore) that qaplay run replays.\n" +
+            "                                       It starts over from the first state every --depth taps (default 25); the same --seed taps the same things.\n" +
+            "                                       Exit code 1 if anything was found\n" +
             "  qaplay devices [--platform ios]      list Android devices, or iOS devices (on a Mac)\n" +
             "  qaplay token [new]                   the token a game shows when it connects to the runner (--connect-from game): is there one,\n" +
             "                                       or make a new one (kept in the user folder, never in the settings file; CI: QAPLAY_TOKEN)\n" +
@@ -100,7 +105,7 @@ namespace Qaplay.Runner
                 IssueTrackers trackers = IssueTrackers.Installed(modules);
                 if (args.Json)
                 {
-                    string[] json = { "run", "check", "dump", "values", "tc", "reports", "layout", "exceptions", "mocks", "memory", "frames", "device", "devices", "settings", "modules", "bugs", "token" };
+                    string[] json = { "run", "check", "dump", "values", "tc", "reports", "layout", "exceptions", "mocks", "memory", "frames", "device", "devices", "settings", "modules", "bugs", "token", "explore" };
                     if (Array.IndexOf(json, args.Command) < 0)
                         throw new UsageException("--json is supported by " + string.Join(", ", json, 0, json.Length - 1) + " and " + json[json.Length - 1]);
                     // 기계가 읽는 결과만 표준 출력으로 내보낸다. 사람이 읽는 줄은 모두 표준 오류로 간다
@@ -125,6 +130,7 @@ namespace Qaplay.Runner
                     case "device": return Device(args);
                     case "serve": return Serve(args);
                     case "devices": return Devices(args);
+                    case "explore": return Explore.Run(args);
                     case "token": return GameToken.Command(args);
                     case "bugs": return BugCommands.Run(args, settings, trackers, modules);
                     default:
@@ -298,7 +304,7 @@ namespace Qaplay.Runner
         }
 
         // 죽거나 멈춘 게임을 정리하고 다시 띄운다. 결과에 덧붙일 말을 돌려주고, 저장한 로그의 경로를 saved에 담는다
-        static string Recover(GameTarget target, string kind, string logName, out string saved)
+        internal static string Recover(GameTarget target, string kind, string logName, out string saved)
         {
             string note = "";
             saved = null;
@@ -629,7 +635,7 @@ namespace Qaplay.Runner
             "host", "port", "device", "adb", "retries", "junit", "listen", "app", "app-args", "package", "artifacts", "freeze-seconds", "seconds",
             "bugs", "title", "description", "status", "severity", "priority", "to", "exceptions", "reason", "screenshot", "sheet", "reports",
             "spreadsheet", "credentials", "tab", "lang", "rules", "tc-column", "content-column", "expected-column", "type", "file",
-            "settings", "launch-seconds", "connect-from", "connect-port", "platform", "iproxy", "issue-kind", "issue-path", "issue-other-path", "site", "email", "project", "issue-type",
+            "settings", "launch-seconds", "connect-from", "connect-port", "platform", "iproxy", "steps", "seed", "depth", "strategy", "out", "issue-kind", "issue-path", "issue-other-path", "site", "email", "project", "issue-type",
         };
 
         public readonly string Command;

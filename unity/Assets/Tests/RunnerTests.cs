@@ -195,7 +195,7 @@ public class RunnerTests
         // --json을 받지 않는 명령. 받는 명령(devices)으로 해 보면 adb를 부른다
         yield return RunQaplay("serve", "--json");
         Assert.AreEqual(2, m_ExitCode, m_Output);
-        StringAssert.Contains("--json is supported by run, check, dump, values, tc, reports, layout, exceptions, mocks, memory, frames, device, devices, settings, modules, bugs and token", m_Output);
+        StringAssert.Contains("--json is supported by run, check, dump, values, tc, reports, layout, exceptions, mocks, memory, frames, device, devices, settings, modules, bugs, token and explore", m_Output);
     }
 
     // 지금 쓰는 메모리를 보고(qaplay memory), 그 숫자로 예산을 적은 규칙을 돌린다
@@ -997,5 +997,36 @@ public class RunnerTests
         yield return RunQaplay("settings", "--settings", settings);
         Assert.AreEqual(2, m_ExitCode, m_Output);
         StringAssert.Contains("connect.token does not go in this file", m_Output);
+    }
+
+    // 자동 탐색: 샘플 상점을 스스로 눌러 예외 버튼의 예외를 찾고 거기까지의 길을 규칙 파일로 남긴다. 그 파일을 다시 돌리면 같은 예외가 난다
+    [UnityTest]
+    public IEnumerator Explore_FindsTheSampleException_AndTheSavedPathReproducesIt()
+    {
+        yield return FreshScreen();
+        using (var quiet = new QuietExceptions(m_Server, SampleException))
+        {
+            string found = Path.Combine(m_Temp, "found");
+            yield return RunQaplay("explore", "--port", Port, "--seed", "1", "--steps", "120", "--out", found);
+
+            Assert.AreEqual(1, m_ExitCode, m_Output);
+            StringAssert.Contains("exception after", m_Output);
+            StringAssert.Contains("InvalidOperationException: " + SampleException, m_Output);
+            UnityEngine.Debug.Log("[dbg] explore said:\n" + m_Output);
+            string file = null;
+            foreach (string path in Directory.GetFiles(found, "*-exception.yaml"))
+                if (File.ReadAllText(path).Contains(SampleException)) file = path;
+            Assert.IsNotNull(file, m_Output);
+            string text = File.ReadAllText(file);
+            StringAssert.Contains("---\n- reset: all\n- seed: 1\n", text);
+            StringAssert.EndsWith("- tapOn: { name: ExceptionButton }\n", text);
+            Assert.AreEqual(1, quiet.Count, "찾은 버튼은 다시 누르지 않는다");
+
+            // 남긴 길은 그대로 규칙이다
+            yield return RunQaplay("run", file, "--port", Port, "--retries", "0");
+            Assert.AreEqual(1, m_ExitCode, m_Output);
+            StringAssert.Contains("exception: InvalidOperationException: " + SampleException, m_Output);
+            Assert.AreEqual(2, quiet.Count, "다시 돌리면 같은 예외가 난다");
+        }
     }
 }

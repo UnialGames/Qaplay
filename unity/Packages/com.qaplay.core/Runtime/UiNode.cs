@@ -35,6 +35,26 @@ namespace Qaplay
             if (withChildren) data["children"] = children.ConvertAll(child => child.ToData(true));
             return data;
         }
+
+        /// <summary>프로토콜의 요소 형식에서 읽는다(ToData의 반대). dump를 받은 쪽(러너)이 쓴다.</summary>
+        public static UiNode FromData(Dictionary<string, object> data)
+        {
+            var rect = (Dictionary<string, object>)data["rect"];
+            var node = new UiNode
+            {
+                name = (string)data["name"], type = (string)data["type"],
+                id = data.TryGetValue("id", out object id) ? (string)id : null,
+                text = data.TryGetValue("text", out object text) ? (string)text : null,
+                x = Number(rect["x"]), y = Number(rect["y"]), w = Number(rect["w"]), h = Number(rect["h"]),
+                visible = true.Equals(data["visible"]), interactable = true.Equals(data["interactable"]),
+            };
+            if (data.TryGetValue("children", out object children))
+                foreach (object child in (List<object>)children)
+                    node.children.Add(FromData((Dictionary<string, object>)child));
+            return node;
+        }
+
+        static float Number(object value) => System.Convert.ToSingle(value, System.Globalization.CultureInfo.InvariantCulture);
     }
 
     /// <summary>dump 명령의 결과.</summary>
@@ -50,5 +70,19 @@ namespace Qaplay
         };
 
         public string ToJson() => Json.Write(ToData());
+
+        /// <summary>dump 명령의 결과에서 읽는다(ToData의 반대).</summary>
+        public static UiDump FromData(Dictionary<string, object> data)
+        {
+            var screen = (Dictionary<string, object>)data["screen"];
+            var dump = new UiDump
+            {
+                screenWidth = System.Convert.ToInt32(screen["width"], System.Globalization.CultureInfo.InvariantCulture),
+                screenHeight = System.Convert.ToInt32(screen["height"], System.Globalization.CultureInfo.InvariantCulture),
+            };
+            foreach (object root in (List<object>)data["roots"])
+                dump.roots.Add(UiNode.FromData((Dictionary<string, object>)root));
+            return dump;
+        }
     }
 }
