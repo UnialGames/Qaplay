@@ -47,9 +47,11 @@ namespace Qaplay.Runner
             "                      messages go to stderr\n" +
             "  qaplay serve [--listen PORT] [-- command...]\n" +
             "                                       relay for Python scripts; with a command, run it and exit with its code\n" +
-            "  qaplay explore [--steps N] [--seed N] [--depth N] [--out DIR]\n" +
+            "  qaplay explore [--steps N] [--seed N] [--depth N] [--replays N] [--out DIR]\n" +
             "                                       tap what can be tapped, looking for an exception, a crash or a freeze (default 200 taps).\n" +
-            "                                       Each one found is saved as a rule file in DIR (default qaplay-explore) that qaplay run replays.\n" +
+            "                                       Each one found is replayed from the first state to see that it happens again, shortened to the taps\n" +
+            "                                       that are needed (at most --replays replays each, default 30; 0 to skip), saved as a rule file in DIR\n" +
+            "                                       (default qaplay-explore) that qaplay run replays, and registered as a bug if it was reproduced.\n" +
             "                                       It starts over from the first state every --depth taps (default 25); the same --seed taps the same things.\n" +
             "                                       Exit code 1 if anything was found\n" +
             "  qaplay devices [--platform ios]      list Android devices, or iOS devices (on a Mac)\n" +
@@ -130,7 +132,7 @@ namespace Qaplay.Runner
                     case "device": return Device(args);
                     case "serve": return Serve(args);
                     case "devices": return Devices(args);
-                    case "explore": return Explore.Run(args);
+                    case "explore": return Explore.Run(args, settings, trackers);
                     case "token": return GameToken.Command(args);
                     case "bugs": return BugCommands.Run(args, settings, trackers, modules);
                     default:
@@ -635,7 +637,7 @@ namespace Qaplay.Runner
             "host", "port", "device", "adb", "retries", "junit", "listen", "app", "app-args", "package", "artifacts", "freeze-seconds", "seconds",
             "bugs", "title", "description", "status", "severity", "priority", "to", "exceptions", "reason", "screenshot", "sheet", "reports",
             "spreadsheet", "credentials", "tab", "lang", "rules", "tc-column", "content-column", "expected-column", "type", "file",
-            "settings", "launch-seconds", "connect-from", "connect-port", "platform", "iproxy", "steps", "seed", "depth", "strategy", "out", "issue-kind", "issue-path", "issue-other-path", "site", "email", "project", "issue-type",
+            "settings", "launch-seconds", "connect-from", "connect-port", "platform", "iproxy", "steps", "seed", "depth", "strategy", "out", "replays", "issue-kind", "issue-path", "issue-other-path", "site", "email", "project", "issue-type",
         };
 
         public readonly string Command;

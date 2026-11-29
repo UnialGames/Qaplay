@@ -20,9 +20,10 @@ namespace Qaplay.Runner
 
         sealed class FakeShop
         {
-            readonly string m_Boom; // exception, crash
+            readonly string m_Boom; // exception, once(처음 한 번만 예외), crash
             readonly bool m_HasReset, m_Empty;
             bool m_Popup;
+            int m_Booms;
             public readonly List<string> tapped = new List<string>();
             /// <summary>tap으로 받은 셀렉터들(JSON).</summary>
             public readonly List<string> asked = new List<string>();
@@ -109,7 +110,9 @@ namespace Qaplay.Runner
                         {
                             var args = (Dictionary<string, object>)request["args"];
                             asked.Add(Json.Write(args["selector"]));
-                            UiNode node = UiFinder.FindOne(Screen(), Selector((Dictionary<string, object>)args["selector"])).node;
+                            UiNode node;
+                            try { node = UiFinder.FindOne(Screen(), Selector((Dictionary<string, object>)args["selector"])).node; }
+                            catch (QaplayException e) { Fail(e.code); break; } // 지금 화면에 없는 요소
                             // 팝업이 떠 있으면 뒤의 것은 가려져 눌리지 않는다
                             if (m_Popup && node.name != "BoomButton" && node.name != "CloseButton") { Fail("not_tappable"); break; }
                             tapped.Add(node.name);
@@ -118,7 +121,8 @@ namespace Qaplay.Runner
                             if (node.name == "BoomButton")
                             {
                                 if (m_Boom == "crash") return; // 답하지 않고 연결을 끊는다
-                                Frames.Write(stream, "{\"type\":\"evt\",\"name\":\"exception\",\"data\":{\"message\":\"Boom: it broke\",\"stack\":\"at Shop.Boom ()\\n\"}}");
+                                if (m_Boom == "exception" || m_Booms++ == 0)
+                                    Frames.Write(stream, "{\"type\":\"evt\",\"name\":\"exception\",\"data\":{\"message\":\"Boom: it broke\",\"stack\":\"at Shop.Boom ()\\n\"}}");
                             }
                             Ok(empty);
                             break;
@@ -137,7 +141,7 @@ namespace Qaplay.Runner
             Console.SetOut(said);
             try
             {
-                return Runner.Explore.Run(new Args(argv));
+                return Runner.Explore.Run(new Args(argv), ProjectSettings.Load(Path.Combine(Path.GetTempPath(), "qaplay-selftest-no-settings.json")), null);
             }
             finally
             {
@@ -145,65 +149,102 @@ namespace Qaplay.Runner
             }
         }
 
+        static string Only(string folder, string pattern)
+        {
+            string[] files = Directory.Exists(folder) ? Directory.GetFiles(folder, pattern) : new string[0];
+            Check(files.Length == 1, "one file " + pattern + " in " + folder + " (found " + files.Length + ")");
+            return files[0];
+        }
+
         public static void Run()
         {
+            Shrinking();
             string folder = Path.Combine(Path.GetTempPath(), "qaplay-selftest-" + Guid.NewGuid().ToString("N"));
+            const string seed = "5";
             try
             {
-                // ---- 예외: 팝업을 열고 "펑"을 눌러야 난다. 거기까지의 길을 규칙 파일로 남긴다 ----
+                // ---- 찾기만(--replays 0): 팝업을 열고 "펑"을 눌러야 예외가 난다. 거기까지 누른 것을 그대로 규칙 파일로 남긴다 ----
                 var shop = new FakeShop("exception", true);
                 var said = new StringWriter();
                 string found = Path.Combine(folder, "a");
-                int code = Explore(said, "explore", "--port", shop.port.ToString(), "--seed", "3", "--steps", "80", "--out", found);
-                string file = Path.Combine(found, "explore-1-exception.yaml");
-                Check(code == 1 && File.Exists(file), "an exception is found and saved; exit code 1: " + said);
-                string text = File.ReadAllText(file);
-                string[] lines = text.TrimEnd().Split('\n');
-                Check(lines[0] == "# found by qaplay explore (seed 3, strategy random): exception" && text.Contains("# Boom: it broke\n# at Shop.Boom ()\n"),
+                int code = Explore(said, "explore", "--port", shop.port.ToString(), "--seed", seed, "--steps", "80", "--replays", "0", "--out", found, "--bugs", "off");
+                Check(code == 1, "an exception is found; exit code 1: " + said);
+                string file = Only(found, "explore-exception-Boom-*.yaml");
+                string raw = File.ReadAllText(file);
+                string[] lines = raw.TrimEnd().Split('\n');
+                Check(lines[0] == "# found by qaplay explore (seed " + seed + ", strategy random): exception" && raw.Contains("# Boom: it broke\n# at Shop.Boom ()\n"),
                     "the file says how it was found and what happened");
-                Check(text.Contains("name: \"explore: exception: Boom: it broke\"\n---\n- reset: all\n- seed: 3\n"), "the path starts from the first state, with the seed");
+                Check(raw.Contains("name: \"explore: exception: Boom: it broke\"\n---\n- reset: all\n- seed: " + seed + "\n"), "the path starts from the first state, with the seed");
                 Check(lines[lines.Length - 1] == "- tapOn: { name: BoomButton }", "and ends with the tap that broke the game: " + lines[lines.Length - 1]);
-                Check(text.Contains("- tapOn: { id: home.open }"), "an element with an ID is written by its ID");
-                Rule rule = RuleReader.Read(text);
-                Check(rule.name == "explore: exception: Boom: it broke", "the file is a rule that qaplay run reads");
+                Check(raw.Contains("- tapOn: { id: home.open }"), "an element with an ID is written by its ID");
+                Check(RuleReader.Read(raw).name == "explore: exception: Boom: it broke", "the file is a rule that qaplay run reads");
+                Check(!raw.Contains("# reproduced") && said.ToString().Contains("not replayed"), "--replays 0: the path is saved as it was found");
+                int taps = Array.FindAll(lines, line => line.StartsWith("- tapOn:")).Length;
+                Check(taps > 2, "this seed finds it the long way round, so there is something to shorten (" + taps + " taps)");
                 Check(!shop.tapped.Contains("Hidden") && !shop.tapped.Contains("Disabled"), "what is hidden or disabled is never tapped");
-                Check(shop.tapped.Contains("Item") && shop.tapped.FindAll(name => name == "BoomButton").Count == 1, "the element that broke the game is not tapped again");
-                Check(said.ToString().Contains("finding 1: exception after ") && said.ToString().Contains("explored 80 tap(s): 1 finding(s) in " + found),
+                Check(shop.tapped.FindAll(name => name == "BoomButton").Count == 1, "the element that broke the game is not tapped again");
+                Check(shop.asked.Contains("{\"name\":\"Item\",\"within\":{\"name\":\"Canvas\"},\"index\":0}") && shop.asked.Contains("{\"name\":\"Item\",\"within\":{\"name\":\"Canvas\"},\"index\":1}"),
+                    "elements that look the same are told apart by their order");
+                Check(said.ToString().Contains("finding 1: exception after " + taps + " tap(s): Boom: it broke") && said.ToString().Contains("explored 80 tap(s): 1 finding(s) (0 reproduced) in " + found),
                     "the output tells what was found: " + said);
-                Check(!Directory.Exists(Path.Combine(found, "..", "b")), "nothing else is written");
 
-                // 같은 시드면 같은 것을 누른다
+                // ---- 확인하고 줄이기: 처음 상태에서 다시 돌려 재현되면, 없어도 되는 탭을 뺀다. 재현된 것은 버그로 올린다 ----
+                shop = new FakeShop("exception", true);
+                said = new StringWriter();
+                string bugs = Path.Combine(folder, "bugs");
+                Explore(said, "explore", "--port", shop.port.ToString(), "--seed", seed, "--steps", "80", "--out", Path.Combine(folder, "b"), "--bugs", bugs);
+                file = Only(Path.Combine(folder, "b"), "explore-exception-Boom-*.yaml");
+                string text = File.ReadAllText(file);
+                Check(text.EndsWith("---\n- reset: all\n- seed: " + seed + "\n- tapOn: { id: home.open }\n- tapOn: { name: BoomButton }\n"),
+                    "only the taps that are needed are left: open the popup, tap the button: " + text);
+                Check(text.Contains("# reproduced: yes, replayed from the first state (2 of " + taps + " taps were needed)") && said.ToString().Contains("reproduced with 2 of " + taps + " tap(s)"),
+                    "and the file says so: " + said);
+                Check(Path.GetFileName(file) == Path.GetFileName(Only(found, "explore-exception-Boom-*.yaml")), "the same problem gets the same file name in every run");
+                Check(said.ToString().Contains("bug 0001 registered") && File.ReadAllText(Path.Combine(bugs, "0001", "steps.yaml")) == text,
+                    "a reproduced finding is registered as a bug with the path as its steps: " + said);
+                Check(said.ToString().Contains("1 finding(s) (1 reproduced)"), "the summary counts what was reproduced");
+
+                // 같은 시드면 같은 것을 누르고, 같은 문제는 같은 버그로 모인다
                 var again = new FakeShop("exception", true);
-                Explore(new StringWriter(), "explore", "--port", again.port.ToString(), "--seed", "3", "--steps", "80", "--out", Path.Combine(folder, "again"));
-                Check(File.ReadAllText(Path.Combine(folder, "again", "explore-1-exception.yaml")) == text && string.Join(",", again.tapped) == string.Join(",", shop.tapped),
+                said = new StringWriter();
+                Explore(said, "explore", "--port", again.port.ToString(), "--seed", seed, "--steps", "80", "--out", Path.Combine(folder, "again"), "--bugs", bugs);
+                Check(File.ReadAllText(Only(Path.Combine(folder, "again"), "explore-exception-Boom-*.yaml")) == text && string.Join(",", again.tapped) == string.Join(",", shop.tapped),
                     "the same seed taps the same things");
+                Check(said.ToString().Contains("bug 0001 seen 2 times") && !Directory.Exists(Path.Combine(bugs, "0002")), "the same problem found again is the same bug: " + said);
                 var other = new FakeShop("exception", true);
-                Explore(new StringWriter(), "explore", "--port", other.port.ToString(), "--seed", "4", "--steps", "80", "--out", Path.Combine(folder, "other"));
+                Explore(new StringWriter(), "explore", "--port", other.port.ToString(), "--seed", "4", "--steps", "80", "--out", Path.Combine(folder, "other"), "--bugs", "off");
                 Check(string.Join(",", other.tapped) != string.Join(",", shop.tapped), "another seed taps other things");
 
-                // 이름과 글자가 같은 요소는 순서로 가른다
-                Check(shop.asked.Contains("{\"name\":\"Item\",\"within\":{\"name\":\"Canvas\"},\"index\":0}") && shop.asked.Contains("{\"name\":\"Item\",\"within\":{\"name\":\"Canvas\"},\"index\":1}"),
-                    "elements that look the same are told apart by their order: " + string.Join(" ", shop.asked));
+                // ---- 다시 돌리니 나지 않는 것: 줄이지 않고 그대로 남기되 그렇게 적는다. 버그로 올리지 않는다 ----
+                var once = new FakeShop("once", true);
+                said = new StringWriter();
+                bugs = Path.Combine(folder, "bugs-once");
+                code = Explore(said, "explore", "--port", once.port.ToString(), "--seed", seed, "--steps", "80", "--out", Path.Combine(folder, "once"), "--bugs", bugs);
+                text = File.ReadAllText(Only(Path.Combine(folder, "once"), "explore-exception-Boom-*.yaml"));
+                Check(code == 1 && text.Contains("# reproduced: no.") && Array.FindAll(text.Split('\n'), line => line.StartsWith("- tapOn:")).Length == taps,
+                    "what does not happen again is kept as it was found, and marked: " + text);
+                Check(said.ToString().Contains("NOT reproduced") && !said.ToString().Contains("registered") && !Directory.Exists(Path.Combine(bugs, "0001")), "and it is not registered as a bug");
 
-                // ---- 되돌릴 방법이 없는 게임에 붙었을 때: 이어서 누르고, 처음 상태가 아니라고 파일에 적는다 ----
+                // ---- 되돌릴 방법이 없는 게임에 붙었을 때: 이어서 누르고, 처음 상태가 아니라고 파일에 적는다. 다시 돌려 볼 수 없다 ----
                 var stateful = new FakeShop("exception", false);
                 said = new StringWriter();
-                Explore(said, "explore", "--port", stateful.port.ToString(), "--seed", "3", "--steps", "80", "--out", Path.Combine(folder, "noreset"));
-                text = File.ReadAllText(Path.Combine(folder, "noreset", "explore-1-exception.yaml"));
-                Check(text.Contains("# note: the game has no reset and the runner did not start it") && !text.Contains("- reset"), "a path that may not start from the first state says so");
+                Explore(said, "explore", "--port", stateful.port.ToString(), "--seed", seed, "--steps", "80", "--out", Path.Combine(folder, "noreset"), "--bugs", "off");
+                text = File.ReadAllText(Only(Path.Combine(folder, "noreset"), "explore-exception-Boom-*.yaml"));
+                Check(text.Contains("# note: the game has no reset and the runner did not start it") && !text.Contains("- reset") && !text.Contains("# reproduced"),
+                    "a path that may not start from the first state says so, and is not replayed");
 
                 // ---- 크래시: 연결이 끊긴다. 붙기만 한 게임은 다시 띄울 수 없어 거기서 멈춘다 ----
                 var crashing = new FakeShop("crash", true);
                 said = new StringWriter();
-                code = Explore(said, "explore", "--port", crashing.port.ToString(), "--seed", "3", "--steps", "80", "--out", Path.Combine(folder, "crash"));
-                text = File.ReadAllText(Path.Combine(folder, "crash", "explore-1-crash.yaml"));
-                Check(code == 1 && text.TrimEnd().EndsWith("- tapOn: { name: BoomButton }"), "a crash is saved with the tap that was in flight");
+                code = Explore(said, "explore", "--port", crashing.port.ToString(), "--seed", seed, "--steps", "80", "--out", Path.Combine(folder, "crash"), "--bugs", "off");
+                text = File.ReadAllText(Path.Combine(folder, "crash", "explore-crash-BoomButton.yaml"));
+                Check(code == 1 && text.TrimEnd().EndsWith("- tapOn: { name: BoomButton }") && !text.Contains("# reproduced"), "a crash is saved with the tap that was in flight, named after the element");
                 Check(said.ToString().Contains("stopped: the game is gone and the runner did not start it"), "and exploring stops with what to do: " + said);
 
                 // ---- 누를 것이 없는 화면: 찾은 것 없이 끝난다 ----
                 var blank = new FakeShop("exception", true, true);
                 said = new StringWriter();
-                code = Explore(said, "explore", "--port", blank.port.ToString(), "--out", Path.Combine(folder, "blank"));
+                code = Explore(said, "explore", "--port", blank.port.ToString(), "--out", Path.Combine(folder, "blank"), "--bugs", "off");
                 Check(code == 0 && said.ToString().Contains("stopped: nothing left to tap") && said.ToString().Contains("explored 0 tap(s): 0 finding(s)") && !Directory.Exists(Path.Combine(folder, "blank")),
                     "nothing to tap: no findings, exit code 0: " + said);
 
@@ -217,6 +258,33 @@ namespace Qaplay.Runner
             {
                 if (Directory.Exists(folder)) Directory.Delete(folder, true);
             }
+        }
+
+        // 줄이기만 따로: 열 개 가운데 둘(c, g)이 있어야 마지막 탭(z)에서 같은 일이 난다
+        static void Shrinking()
+        {
+            var taps = new List<Runner.Explore.Step>();
+            foreach (char c in "abcdefghijz") taps.Add(new Runner.Explore.Step { line = c.ToString() });
+            string Lines(List<Runner.Explore.Step> steps) => string.Join("", steps.ConvertAll(step => step.line));
+            int trials = 0;
+            bool Needs(List<Runner.Explore.Step> steps, string needed)
+            {
+                trials++;
+                string lines = Lines(steps);
+                foreach (char c in needed)
+                    if (lines.IndexOf(c) < 0) return false;
+                return true;
+            }
+
+            Check(Lines(Runner.Explore.Shrink(taps, steps => Needs(steps, "cgz"), () => true)) == "cgz", "the taps that are not needed are taken out");
+            Check(trials <= 20, "in a few replays, not one per tap removed (" + trials + ")");
+            trials = 0;
+            Check(Lines(Runner.Explore.Shrink(taps, steps => Needs(steps, "z"), () => true)) == "z" && trials == 1, "when the last tap alone is enough, one replay finds that out");
+            Check(Lines(Runner.Explore.Shrink(taps, steps => Needs(steps, "abcdefghijz"), () => true)) == "abcdefghijz", "when every tap is needed, nothing is taken out");
+            // 다시 돌릴 횟수가 바닥나도 남는 것은 재현이 확인된 경로다
+            trials = 0;
+            string partly = Lines(Runner.Explore.Shrink(taps, steps => Needs(steps, "cgz"), () => trials < 5));
+            Check(trials == 5 && partly.Contains("c") && partly.Contains("g") && partly.EndsWith("z") && partly.Length < taps.Count, "out of replays: what is left still reproduces (" + partly + ")");
         }
     }
 }

@@ -999,7 +999,8 @@ public class RunnerTests
         StringAssert.Contains("connect.token does not go in this file", m_Output);
     }
 
-    // 자동 탐색: 샘플 상점을 스스로 눌러 예외 버튼의 예외를 찾고 거기까지의 길을 규칙 파일로 남긴다. 그 파일을 다시 돌리면 같은 예외가 난다
+    // 자동 탐색: 샘플 상점을 스스로 눌러 예외 버튼의 예외를 찾고, 다시 돌려 확인하고, 필요한 탭만 남겨 규칙 파일로 남기고, 버그로 올린다.
+    // 그 파일을 다시 돌리면 같은 예외가 난다
     [UnityTest]
     public IEnumerator Explore_FindsTheSampleException_AndTheSavedPathReproducesIt()
     {
@@ -1014,19 +1015,22 @@ public class RunnerTests
             StringAssert.Contains("InvalidOperationException: " + SampleException, m_Output);
             UnityEngine.Debug.Log("[dbg] explore said:\n" + m_Output);
             string file = null;
-            foreach (string path in Directory.GetFiles(found, "*-exception.yaml"))
+            foreach (string path in Directory.GetFiles(found, "explore-exception-InvalidOperationException-*.yaml"))
                 if (File.ReadAllText(path).Contains(SampleException)) file = path;
             Assert.IsNotNull(file, m_Output);
+            // 예외 버튼은 처음 화면에 있다: 앞의 탭은 없어도 되므로 빠진다
             string text = File.ReadAllText(file);
-            StringAssert.Contains("---\n- reset: all\n- seed: 1\n", text);
-            StringAssert.EndsWith("- tapOn: { name: ExceptionButton }\n", text);
-            Assert.AreEqual(1, quiet.Count, "찾은 버튼은 다시 누르지 않는다");
+            StringAssert.Contains("# reproduced: yes, replayed from the first state (1 of ", text);
+            StringAssert.EndsWith("---\n- reset: all\n- seed: 1\n- tapOn: { name: ExceptionButton }\n", text);
+            StringAssert.Contains("bug 0001 registered", m_Output);
+            // 찾을 때 한 번, 다시 돌려 확인할 때 한 번, 그 탭 하나만으로 되는지 볼 때 한 번. 그 뒤로는 그 버튼을 누르지 않는다
+            Assert.AreEqual(3, quiet.Count, m_Output);
 
-            // 남긴 길은 그대로 규칙이다
+            // 남긴 길은 그대로 규칙이다. 돌리면 같은 버그로 모인다
             yield return RunQaplay("run", file, "--port", Port, "--retries", "0");
             Assert.AreEqual(1, m_ExitCode, m_Output);
             StringAssert.Contains("exception: InvalidOperationException: " + SampleException, m_Output);
-            Assert.AreEqual(2, quiet.Count, "다시 돌리면 같은 예외가 난다");
+            StringAssert.Contains("bug 0001 seen 2 times", m_Output);
         }
     }
 }
