@@ -21,6 +21,8 @@ namespace Qaplay
     {
         // 세는 쪽(QA 전용 어셈블리)이 시작할 때 걸어 둔다. 걸려 있지 않으면 아무 일도 하지 않는다
         internal static Action<Component> OnStarted, OnFinished;
+        // UI Toolkit의 요소(Image, 배경 그림이 있는 요소)는 Component가 아니라 따로 받는다
+        internal static Action<UnityEngine.UIElements.VisualElement> OnElementStarted, OnElementFinished;
 
         /// <summary>불러오기를 시작할 때, 그림을 바꾸기 전에.</summary>
         [Conditional("QAPLAY"), Conditional("UNITY_EDITOR")]
@@ -29,5 +31,12 @@ namespace Qaplay
         /// <summary>새 그림을 넣은 뒤에. 불러오기가 실패해 그림을 그대로 둔 경우에도 부른다.</summary>
         [Conditional("QAPLAY"), Conditional("UNITY_EDITOR")]
         public static void Finished(Component image) => OnFinished?.Invoke(image);
+
+        /// <summary>UI Toolkit: 그림을 그리는 요소(Image, 또는 배경 그림을 쓰는 요소)로 같은 두 줄을 쓴다.</summary>
+        [Conditional("QAPLAY"), Conditional("UNITY_EDITOR")]
+        public static void Started(UnityEngine.UIElements.VisualElement image) => OnElementStarted?.Invoke(image);
+
+        [Conditional("QAPLAY"), Conditional("UNITY_EDITOR")]
+        public static void Finished(UnityEngine.UIElements.VisualElement image) => OnElementFinished?.Invoke(image);
     }
 }

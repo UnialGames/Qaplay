@@ -490,7 +490,7 @@ requirements.md의 "개발 순서 (안)"과 다른 점은 두 가지다.
 - 에디터의 Rules 창과 Python 스크립트에서 예외 목록을 적용하는 것. 지금은 러너만 적용한다
 - 쓰이지 않게 된 예외(요소의 이름이 바뀐 것 등)를 알려 주는 것
 - 그림과 그림의 겹침, 누를 수 없는 요소가 버튼을 가린 것(이것은 `tapOn`이 `not_tappable`로 알린다)
-- UI Toolkit 화면의 배치 검사(10단계)
+- UI Toolkit 화면의 배치 검사(10단계 조각 2에서 만들었다)
 - 화면 밖으로 나갔거나 가려진 이미지를 잔상에서 빼는 것, 도구가 불러오기를 스스로 알아채는 것(Addressables 등)
 
 ### 9단계: 시트 연동, 리포팅, Jira
@@ -655,7 +655,7 @@ requirements.md의 "개발 순서 (안)"과 다른 점은 두 가지다.
 조각 순서
 
 1. UI Toolkit 어댑터: 요소 읽기와 누르기. 샘플 상점의 UI Toolkit 판으로 같은 규칙 파일을 돌린다 (끝남, 아래)
-2. UI Toolkit: 배치 검사(넘침, 겹침), 사람의 조작 기록(제보의 재현 스텝, Rules 창), 이미지 잔상
+2. UI Toolkit: 배치 검사(넘침, 겹침), 사람의 조작 기록(제보의 재현 스텝, Rules 창), 이미지 잔상 (끝남, 아래)
 3. 설정에서 UI 시스템 고르기(게임 안의 에이전트가 읽는 설정)
 4. 연결 방향 2차: 러너가 기다리고 게임이 접속한다(원격 기기, 클라우드 기기)
 5. iOS: 실행 대상 하나를 더한다. USB 포워딩 도구를 정한다. Mac과 기기가 있어야 빌드하고 잴 수 있다
@@ -679,7 +679,27 @@ requirements.md의 "개발 순서 (안)"과 다른 점은 두 가지다.
 - PlayMode 테스트(배치 289개 통과, 새 테스트 4개): UI Toolkit 화면의 요소가 uGUI 판과 같은 형식으로 읽히는지(구매 버튼의 종류, ID, 글자, 자리 0.35/0.82/0.3/0.05, 비활성화, 투명, 화면 밖, 꺼진 팝업, 스크롤 목록 6개 중 3개만 보임, `Tappable`로 알린 요소), 가려진 버튼과 비활성 버튼이 같은 이유(`occluded`, `not_interactable`, `off_screen`, `not_visible`)로 거절되는지, 같은 규칙 파일(`shop.yaml`, `rapid-buy.yaml`)이 통과하고 심은 버그(`rapid-gift.yaml`)를 같게 잡는지, 목록의 아이템과 `Tappable` 요소가 눌리는지
 - Windows 빌드(Mono, `-sample-uitk`)에서 러너로 같은 규칙 셋을 돌렸다: `3 rule(s): 2 passed, 0 flaky, 1 failed`(실패는 심은 선물 연타 버그). 네 경우 모두 같은 결과였다: EventSystem 있음/없음(`-sample-no-eventsystem`), 창 있음/없음(`-batchmode`)
 - 잰 것 하나: 에디터의 배치 테스트에서는 씬에 EventSystem이 없으면 가상 터치가 UI Toolkit의 버튼에 닿지 않았다(읽기는 됐다). 빌드에서는 없어도 닿았다. 까닭은 확인하지 못했다(창의 포커스 때문이라고 짐작했지만, 배치 실행에서 `Application.isFocused`는 true였다). 샘플은 EventSystem을 둔다
-- 미실측: 사람이 쓰는 에디터의 Play에서 EventSystem 없이 눌리는지, IL2CPP 빌드, Android, UXML로 만든 화면, 실제 프로젝트의 UI Toolkit 화면
+- 미실측: 사람이 쓰는 에디터의 Play에서 EventSystem 없이 눌리는지, Android, UXML로 만든 화면, 실제 프로젝트의 UI Toolkit 화면(IL2CPP 빌드는 조각 2에서 쟀다)
+
+UI Toolkit의 배치 검사, 조작 기록, 잔상(조각 2)
+
+- 무엇을 문제로 보는지와 결과의 형식은 uGUI와 같다. 같은 규칙 명령(`assertLayout`, `assertGhosting`)과 같은 러너 명령(`layout`, 예외 목록)이 그대로 쓰인다
+- 글자 넘침(`UitkLayout`): 말줄임표로 줄었으면(`isElided`) 잘림. 아니면 글자를 다 그리는 데 필요한 크기를 재서(`MeasureTextSize`, 줄을 바꾸는 글자는 칸의 폭에 맞춘 높이) 칸보다 크면, 칸 밖을 자르는 글자는 잘림이고 그대로 그리는 글자는 삐져나옴이다. 글자 크기의 15%까지는 봐준다
+- 요소 겹침: 후보는 입력을 받는 요소와, 입력을 받는 요소에 들어 있지 않은 글자(그려지는 범위: 잰 크기를 칸 안에서 정렬에 맞춰 놓은 사각형)다. 팝업이나 덮개 뒤에 깔린 요소는 뺀다: 가운데의 맨 위 요소(`panel.Pick`)가 후보가 아니고 문서에서 뒤에 오면 덮인 것이다
+- 조작 기록: 기록이 쌓이는 곳을 코어의 `UiRecording` 하나로 옮겼다(전에는 uGUI 쪽에 있었다). 어댑터들은 듣기만 하고 줄을 거기에 넣는다. UI 시스템이 둘이어도 조작이 일어난 순서로 쌓이고, Rules 창과 버그 제보의 재현 스텝이 UI Toolkit 화면에서도 된다. `IUiAdapter.History`는 없앴다
+  - UI Toolkit은 패널마다 누름과 클릭을 듣는다(`UitkRecorder`). 누른 순간에(요소들이 처리하기 전) 줄을 정해 두고 클릭 이벤트가 오면 기록한다. 셀렉터는 화면 전체(두 UI 시스템)에서 하나로 정해지게 고른다
+  - 만들면서 고친 것: 처음에는 뗌 이벤트로 탭을 확정했는데 한 줄도 기록되지 않았다. 버튼이 누름을 잡으면(포인터 캡처) 뗌이 패널의 맨 위까지 오지 않는 것으로 보인다. 클릭 이벤트로 바꾸니 기록됐다
+  - 한 번의 누름을 두 UI 시스템이 함께 듣는 화면(EventSystem이 있는 UI Toolkit 화면)에서, uGUI 쪽이 UI Toolkit의 요소를 누른 것을 "받는 요소가 없다"고 적지 않게 서로 묻는다(`UiRecording.Takes`)
+  - 받는 요소가 없는 자리를 누른 것의 주석 줄은 uGUI 쪽만 적는다(EventSystem이 있을 때)
+- 이미지 잔상(`UitkGhosts`): `ImageLoads.Started/Finished`가 UI Toolkit의 요소도 받는다. 그림은 `Image` 요소의 것이거나 요소에 직접 준 배경 그림이다
+- 에디터의 Dump UI 메뉴는 등록된 어댑터 모두의 요소를 찍는다
+- 샘플 상점의 UI Toolkit 판에 uGUI 판과 같은 버그를 심었다: NEW 배지의 겹침, 이벤트 패널의 글자 넘침(잘림과 삐져나옴), 아이템 그림의 잔상
+
+검증(조각 2)
+
+- PlayMode 테스트(배치 294개 통과, 조각 2의 새 테스트 5개): 멀쩡한 화면(`layout.yaml`)에서 문제를 내지 않는지, 심은 겹침(`BuyButton overlaps NewBadge`), 넘침(배너는 `text is cut off`, 공지는 `text spills out`), 잔상(`ItemIcon kept showing "icon-검"`)을 uGUI 판과 같은 규칙 파일로 잡는지, 사람이 누른 다섯 번이 줄로 기록되고(ID, 이름, 글자) 그 기록을 다시 돌리면 통과하는지
+- Windows IL2CPP 빌드(`-sample-uitk`)에서 러너로 규칙 일곱을 돌렸다: `7 rule(s): 3 passed, 0 flaky, 4 failed`. 통과 셋은 `shop`, `rapid-buy`, `layout`이고, 실패 넷은 심은 버그다(잔상 `19 frame(s) (316 ms)`, 넘침 2건, 겹침 `55% of the smaller one`, 선물 연타 `expected 1, got 5`)
+- 미실측: 빌드에서의 조작 기록(제보에 붙는 재현 스텝), 에디터의 Rules 창에서 UI Toolkit 화면을 기록하는 것, UXML과 USS로 만든 화면(USS의 `overflow: hidden`은 읽지 못한다), Android
 
 ## 10단계 이후
 

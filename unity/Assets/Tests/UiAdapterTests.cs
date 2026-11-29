@@ -36,8 +36,7 @@ public class UiAdapterTests
         public void Start() { }
         public void Tick() { }
         public List<object> TakeGhosts() => new List<object>();
-        public void ListenHistory() { }
-        public List<string> History() => new List<string> { "- tapOn: { id: fake.ok }" };
+        public void ListenHistory() => UiRecording.Record("- tapOn: { id: fake.ok }");
     }
 
     [UnityTest]
@@ -71,6 +70,7 @@ public class UiAdapterTests
 
         // 배치 문제와 조작 이력도 어댑터마다 모은다
         Assert.IsTrue(ui.Layout(null).Exists(issue => "FakePanel/FakeButton".Equals(((Dictionary<string, object>)issue)["path"])));
+        ui.ListenHistory();
         CollectionAssert.Contains(ui.History(), "- tapOn: { id: fake.ok }");
 
         // 그 UI로 만든 세션: hello가 두 UI 시스템을 알리고, 명령이 그 UI를 쓴다

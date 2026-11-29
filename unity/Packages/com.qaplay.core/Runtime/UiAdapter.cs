@@ -36,11 +36,8 @@ namespace Qaplay
         /// <summary>지금까지 모은 이미지 잔상 기록을 넘기고 비운다.</summary>
         List<object> TakeGhosts();
 
-        /// <summary>사람의 조작을 듣기 시작한다(버그 제보에 붙일 재현 스텝).</summary>
+        /// <summary>사람의 조작을 듣기 시작한다. 들은 조작은 규칙 파일의 줄로 UiRecording.Record에 넣는다(버그 제보의 재현 스텝, Rules 창의 기록).</summary>
         void ListenHistory();
-
-        /// <summary>들은 조작을 규칙 파일의 줄로.</summary>
-        List<string> History();
     }
 
     /// <summary>등록된 UI 어댑터들. 어댑터의 어셈블리가 읽힐 때(SubsystemRegistration) 스스로 넣는다.</summary>
@@ -135,12 +132,8 @@ namespace Qaplay
             foreach (IUiAdapter adapter in m_Adapters) adapter.ListenHistory();
         }
 
-        public List<string> History()
-        {
-            var lines = new List<string>();
-            foreach (IUiAdapter adapter in m_Adapters) lines.AddRange(adapter.History());
-            return lines;
-        }
+        /// <summary>최근 조작. 어댑터들이 들은 것이 일어난 순서로 들어 있다.</summary>
+        public List<string> History() => UiRecording.History();
     }
 
     /// <summary>누를 자리 정하기와 누를 수 있을 때까지 기다리기. UI 시스템과 상관없는 부분이고, 가려졌는지는 받은 검사(checkHit)가 본다.</summary>

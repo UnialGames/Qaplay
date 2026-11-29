@@ -110,7 +110,7 @@ public class RuleRecorderTests
     [TearDown]
     public void StopRecording()
     {
-        UguiRecorder.Stop();
+        UiRecording.Stop();
         if (m_Noise != null) Object.Destroy(m_Noise.gameObject);
         foreach (Mouse mouse in new[] { m_Mouse, m_OtherMouse })
             if (mouse != null && mouse.added) InputSystem.RemoveDevice(mouse);
@@ -149,13 +149,13 @@ public class RuleRecorderTests
     {
         SampleShop.Build();
         yield return null;
-        UguiRecorder.Start();
+        UiRecording.Start();
         yield return Tap(new UiSelector { name = "BuyButton" });
         yield return Tap(new UiSelector { name = "InfoButton" });
         yield return Tap(new UiSelector { name = "CloseButton" });
         yield return Tap(new UiSelector { name = "Item", index = 1 });
-        UguiRecorder.Stop();
-        CollectionAssert.AreEqual(SampleSession, UguiRecorder.Lines);
+        UiRecording.Stop();
+        CollectionAssert.AreEqual(SampleSession, UiRecording.Lines);
     }
 
     // 기록한 규칙을 처음 상태의 화면에서 재생하고, 같은 결과가 났는지 확인한다
@@ -179,9 +179,9 @@ public class RuleRecorderTests
 
         // 기록을 멈춘 뒤의 터치는 기록되지 않는다
         yield return Tap(new UiSelector { name = "BuyButton" });
-        Assert.AreEqual(SampleSession.Length, UguiRecorder.Lines.Count);
+        Assert.AreEqual(SampleSession.Length, UiRecording.Lines.Count);
 
-        yield return ReplayOnFreshScreen(UguiRecorder.ToYaml());
+        yield return ReplayOnFreshScreen(UiRecording.ToYaml());
     }
 
     // 끝났다는 기준: 기록한 규칙을 다른 해상도에서 재생해 통과한다
@@ -197,7 +197,7 @@ public class RuleRecorderTests
         int width = Screen.width, height = Screen.height;
         Vector2 recordedAt = PixelOf(new UiSelector { name = "BuyButton" });
         yield return RecordSampleSession();
-        string yaml = UguiRecorder.ToYaml();
+        string yaml = UiRecording.ToYaml();
 
         // 가로 화면에서 기록했으면 세로로, 세로였으면 가로로 바꾼다
         uint newWidth = width >= height ? 540u : 1280u, newHeight = width >= height ? 960u : 720u;
@@ -254,7 +254,7 @@ public class RuleRecorderTests
         }
         yield return null;
 
-        UguiRecorder.Start();
+        UiRecording.Start();
         try
         {
             Vector2 pixel = PixelOf(new UiSelector { name = "InfoButton" });
@@ -272,7 +272,7 @@ public class RuleRecorderTests
                 if (device.added) InputSystem.EnableDevice(device);
         }
 
-        CollectionAssert.AreEqual(new[] { "- tapOn: { name: InfoButton }" }, UguiRecorder.Lines);
+        CollectionAssert.AreEqual(new[] { "- tapOn: { name: InfoButton }" }, UiRecording.Lines);
         // 클릭이 실제로 버튼에 닿아 팝업이 열렸다
         Assert.AreEqual(1, UiFinder.Find(UguiDumper.Dump(), new UiSelector { name = "InfoPopup" }).Count);
     }
@@ -284,7 +284,7 @@ public class RuleRecorderTests
         yield return null;
         yield return TouchInjector.Tap(0.5f, 0.2f); // 가상 터치스크린을 만든다
         Touchscreen screen = Touchscreen.current;
-        UguiRecorder.Start();
+        UiRecording.Start();
 
         // 끌기: 목록의 아이템에서 눌러 멀리 가서 뗀다. 탭이 아니므로 기록하지 않는다
         Vector2 from = PixelOf(new UiSelector { name = "Item", index = 0 });
@@ -297,12 +297,12 @@ public class RuleRecorderTests
         InputSystem.QueueStateEvent(screen, new TouchState { touchId = touchId, phase = TouchPhase.Ended, position = to });
         yield return null;
         yield return null;
-        Assert.AreEqual(0, UguiRecorder.Lines.Count, string.Join(" / ", UguiRecorder.Lines));
+        Assert.AreEqual(0, UiRecording.Lines.Count, string.Join(" / ", UiRecording.Lines));
 
         // 아무 요소도 받지 않는 자리를 누르면 명령 대신 주석으로 남긴다
         yield return TouchInjector.Tap(0.5f, 0.2f);
-        CollectionAssert.AreEqual(new[] { "# not recorded: no element takes a tap at (0.5, 0.2)" }, UguiRecorder.Lines);
+        CollectionAssert.AreEqual(new[] { "# not recorded: no element takes a tap at (0.5, 0.2)" }, UiRecording.Lines);
         // 주석이 섞여도 규칙 파일로 읽힌다(명령이 없다는 오류만 난다)
-        StringAssert.Contains("no commands", Assert.Throws<System.FormatException>(() => RuleReader.Read(UguiRecorder.ToYaml())).Message);
+        StringAssert.Contains("no commands", Assert.Throws<System.FormatException>(() => RuleReader.Read(UiRecording.ToYaml())).Message);
     }
 }

@@ -33,7 +33,5 @@ namespace Qaplay.UGUI
         public List<object> TakeGhosts() => UguiGhosts.Take();
 
         public void ListenHistory() => UguiRecorder.Listen();
-
-        public List<string> History() => UguiRecorder.History();
     }
 }

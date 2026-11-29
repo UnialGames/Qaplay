@@ -1,5 +1,4 @@
 using System.Text;
-using Qaplay.UGUI;
 using UnityEditor;
 using UnityEngine;
 
@@ -13,7 +12,8 @@ namespace Qaplay.Editor
         {
             // 메뉴 콜백에서는 Screen 크기가 게임 화면과 다를 수 있어 Game 뷰 크기를 직접 넘긴다
             Vector2 size = Handles.GetMainGameViewSize();
-            UiDump dump = UguiDumper.Dump((int)size.x, (int)size.y);
+            // 등록된 UI 어댑터(uGUI, UI Toolkit) 모두의 요소
+            UiDump dump = UiSystem.Registered.Dump((int)size.x, (int)size.y);
 
             var sb = new StringBuilder();
             sb.Append("[qaplay] UI dump ").Append(dump.screenWidth).Append('x').Append(dump.screenHeight).Append('\n');

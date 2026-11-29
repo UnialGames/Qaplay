@@ -12,7 +12,7 @@ namespace Qaplay.UIToolkit
     /// UI Toolkit 어댑터. 씬의 UIDocument들이 그리는 화면을 uGUI와 같은 형식(UiNode)으로 내고, 그 자리를 누르면 닿는지 본다.
     /// 이 어셈블리가 읽히면 스스로 등록한다. UIDocument가 없는 프로젝트에서는 아무 요소도 내지 않는다.
     /// </summary>
-    // ponytail: 배치 검사, 이미지 잔상, 조작 기록은 아직 없다(10단계의 다음 조각). 화면에 그리는 패널만 본다(RenderTexture에 그리는 패널은 좌표가 맞지 않는다)
+    // ponytail: 화면에 그리는 패널만 본다(RenderTexture에 그리는 패널은 좌표가 맞지 않는다)
     [Preserve]
     public sealed class UitkAdapter : IUiAdapter
     {
@@ -26,17 +26,19 @@ namespace Qaplay.UIToolkit
 
         public void CheckTappable(UiDump dump, UiNode node, Vector2 point) => UitkDumper.CheckHit(node, point);
 
-        public List<object> Layout(ICollection<string> checks) => new List<object>();
+        public List<object> Layout(ICollection<string> checks) => UitkLayout.Check(checks);
 
-        public void Start() { }
+        public void Start() => UitkGhosts.Hook();
 
-        public void Tick() { }
+        public void Tick()
+        {
+            UitkGhosts.Tick();
+            UitkRecorder.Hook();
+        }
 
-        public List<object> TakeGhosts() => new List<object>();
+        public List<object> TakeGhosts() => UitkGhosts.Take();
 
-        public void ListenHistory() { }
-
-        public List<string> History() => new List<string>();
+        public void ListenHistory() => UitkRecorder.Listen();
     }
 
     /// <summary>UI Toolkit 화면을 UiNode 트리로 뽑는다. display: none인 요소는 비활성 요소처럼 나오지 않는다.</summary>
@@ -94,8 +96,7 @@ namespace Qaplay.UIToolkit
                            && node.y < clip.yMax - Epsilon && node.y + node.h > clip.yMin + Epsilon;
             node.clipMinX = clip.xMin; node.clipMinY = clip.yMin; node.clipMaxX = clip.xMax; node.clipMaxY = clip.yMax;
 
-            bool control = type == "Button" || type == "Toggle" || type == "Slider" || type == "InputField" || type == "Dropdown";
-            node.interactable = (control || mark != null && mark.tappable) && element.enabledInHierarchy && element.pickingMode == PickingMode.Position;
+            node.interactable = TakesInput(element, type, mark);
 
             // ponytail: 자식을 자르는지는 요소에 직접 준 overflow와 스크롤 영역만 본다. USS로 준 overflow: hidden은 공개된 API로 읽을 수 없다.
             // 그런 요소 밖으로 나간 자식은 보이는 것으로 나온다
@@ -112,8 +113,17 @@ namespace Qaplay.UIToolkit
             return node;
         }
 
+        /// <summary>입력을 받는 요소인지: 조작 요소(버튼, 토글 등)이거나 QaplayElement.Tappable로 알린 요소이고, 비활성화되지 않았다.</summary>
+        public static bool TakesInput(VisualElement element) => TakesInput(element, TypeOf(element), QaplayElement.Of(element));
+
+        static bool TakesInput(VisualElement element, string type, QaplayElement.Mark mark)
+        {
+            bool control = type == "Button" || type == "Toggle" || type == "Slider" || type == "InputField" || type == "Dropdown";
+            return (control || mark != null && mark.tappable) && element.enabledInHierarchy && element.pickingMode == PickingMode.Position;
+        }
+
         // 이름을 주지 않은 요소는 그 종류의 이름으로 낸다(Label, VisualElement)
-        static string NameOf(VisualElement element) => string.IsNullOrEmpty(element.name) ? element.GetType().Name : element.name;
+        public static string NameOf(VisualElement element) => string.IsNullOrEmpty(element.name) ? element.GetType().Name : element.name;
 
         static string TypeOf(VisualElement element)
         {

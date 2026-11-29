@@ -105,9 +105,33 @@ public static class SampleShopToolkit
 
         // 버튼이 아닌데 클릭을 받는 요소: 콜백은 밖에서 알 수 없어 QaplayElement.Tappable로 알린다
         Label selected = Text("SelectedLabel", canvas, "-", 0.05f, 0.52f, 0.25f, 0.04f);
-        VisualElement card = Panel("Card", canvas, 0.05f, 0.4f, 0.25f, 0.08f);
+        VisualElement card = Panel("Card", canvas, 0.36f, 0.16f, 0.28f, 0.05f);
         card.RegisterCallback<ClickEvent>(_ => selected.text = "카드");
         QaplayElement.Tappable(card);
+
+        // 일부러 심은 버그(uGUI 판의 8번), 잔상: 아이템을 누르면 그 아이템의 그림을 0.3초 걸려 불러오는데,
+        // 불러오기를 시작할 때 그림을 비우지 않아서 그동안 앞에 고른 아이템의 그림이 그대로 보인다
+        var icon = new Image { name = "ItemIcon", pickingMode = PickingMode.Ignore };
+        Place(icon, canvas, 0.02f, 0.455f, 0.06f, 0.03f);
+        icon.style.visibility = Visibility.Hidden; // 아직 고른 아이템이 없다
+        Label iconLabel = Text("IconLabel", canvas, "-", 0.02f, 0.49f, 0.07f, 0.025f);
+        IVisualElementScheduledItem loading = null;
+        IVisualElementScheduledItem LoadIcon(string item, int index)
+        {
+            ImageLoads.Started(icon);
+            return icon.schedule.Execute(() =>
+            {
+                var picture = new Texture2D(2, 2) { name = "icon-" + item };
+                Color color = Color.HSVToRGB(index / 6f, 0.8f, 1f);
+                picture.SetPixels(new[] { color, color, color, color });
+                picture.Apply();
+                if (icon.image != null) Object.Destroy(icon.image);
+                icon.image = picture;
+                icon.style.visibility = Visibility.Visible;
+                iconLabel.text = item;
+                ImageLoads.Finished(icon);
+            }).StartingIn(300);
+        }
 
         // 스크롤 목록: 아이템 6개 중 3개만 영역 안에 있다. 잘린 아이템은 visible=false
         var list = new ScrollView(ScrollViewMode.Vertical) { name = "ItemList" };
@@ -118,11 +142,39 @@ public static class SampleShopToolkit
         {
             // 프리팹으로 찍어 낸 목록처럼 이름이 모두 같다. 글자나 index로 구분한다
             var entry = new Button { name = "Item", text = item };
+            entry.style.fontSize = FontSize;
             entry.style.height = itemHeight;
             entry.style.marginTop = entry.style.marginBottom = 0f;
-            entry.clicked += () => selected.text = item;
+            int index = list.childCount;
+            entry.clicked += () =>
+            {
+                selected.text = item;
+                loading?.Pause();
+                loading = LoadIcon(item, index);
+            };
             list.Add(entry);
         }
+
+        // 일부러 심은 버그(uGUI 판의 7번), 겹침: 새로고침을 누르면 뜨는 NEW 배지가 구매 버튼의 모서리에 걸친다
+        Label badge = null;
+        Button("RefreshButton", canvas, "REFRESH", 0.7f, 0.82f, 0.25f, 0.05f).clicked += () =>
+        {
+            if (badge == null) badge = Text("NewBadge", canvas, "NEW", 0.6f, 0.81f, 0.08f, 0.03f);
+        };
+
+        // 일부러 심은 버그(uGUI 판의 6번), 글자 넘침: 이벤트 패널의 배너는 말줄임표로 잘리고, 공지는 칸 밖으로 삐져나온다. 제목은 멀쩡하다
+        Button("EventButton", canvas, "이벤트", 0.7f, 0.75f, 0.25f, 0.05f).clicked += () =>
+        {
+            VisualElement ev = Panel("EventPanel", canvas, 0.1f, 0.31f, 0.8f, 0.18f);
+            Text("EventTitle", ev, "이벤트", 0.3f, 0.02f, 0.4f, 0.25f);
+            Label banner = Text("Banner", ev, "LIMITED TIME SUPER SALE - EVERYTHING MUST GO TODAY", 0.05f, 0.35f, 0.25f, 0.25f);
+            banner.style.whiteSpace = WhiteSpace.NoWrap;
+            banner.style.overflow = Overflow.Hidden;
+            banner.style.textOverflow = TextOverflow.Ellipsis;
+            Label notice = Text("Notice", ev, "오늘 하루만 전설의 검과 방패와 투구를 모두 90% 할인합니다", 0.05f, 0.68f, 0.25f, 0.25f);
+            notice.style.whiteSpace = WhiteSpace.NoWrap;
+            Button("EventCloseButton", ev, "닫기", 0.75f, 0.35f, 0.2f, 0.5f).clicked += ev.RemoveFromHierarchy;
+        };
 
         // 안내 버튼을 누르면 화면 전체를 덮는 팝업이 열린다. 처음에는 꺼져 있어(display: none) dump에 나오지 않는다
         Button info = Button("InfoButton", canvas, "안내", 0.05f, 0.9f, 0.25f, 0.05f);
@@ -133,6 +185,9 @@ public static class SampleShopToolkit
         popup.style.display = DisplayStyle.None;
         info.clicked += () => popup.style.display = DisplayStyle.Flex;
     }
+
+    // 글자 크기는 화면 높이의 1.8%: 가장 낮은 칸(높이 2.5%)에도 한 줄이 들어간다
+    static float FontSize => Mathf.Max(8f, Screen.height * 0.018f);
 
     // 부모 영역 안에서의 정규화 좌표(왼쪽 위 원점)로 놓는다
     static void Place(VisualElement element, VisualElement parent, float x, float y, float w, float h)
@@ -159,6 +214,8 @@ public static class SampleShopToolkit
         var label = new Label(text) { name = name };
         label.style.unityTextAlign = TextAnchor.MiddleCenter;
         label.style.color = Color.white;
+        label.style.fontSize = FontSize;
+        label.style.paddingLeft = label.style.paddingRight = label.style.paddingTop = label.style.paddingBottom = 0f;
         // 글자는 입력을 받지 않는다(uGUI 판의 글자와 달리 UI Toolkit의 Label은 기본이 입력을 받는다. 뒤의 버튼을 가리지 않게 한다)
         label.pickingMode = PickingMode.Ignore;
         Place(label, parent, x, y, w, h);
@@ -168,6 +225,8 @@ public static class SampleShopToolkit
     static Button Button(string name, VisualElement parent, string text, float x, float y, float w, float h)
     {
         var button = new Button { name = name, text = text };
+        button.style.fontSize = FontSize;
+        button.style.paddingTop = button.style.paddingBottom = 0f;
         Place(button, parent, x, y, w, h);
         return button;
     }

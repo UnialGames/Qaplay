@@ -796,7 +796,7 @@ public class RunnerTests
     {
         ClearDeviceReports();
         yield return FreshScreen();
-        UguiRecorder.ForgetHistory();
+        UiRecording.ForgetHistory();
 
         // 테스터가 구매를 누르고, 이상하다고 보고 제보한다(F12를 누른 것과 같다)
         Vector2 buy = UguiTap.PointOf(UguiDumper.Dump(), new UiSelector { id = "shop.buy" });

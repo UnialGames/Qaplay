@@ -3,7 +3,6 @@ using System.Collections;
 using System.Collections.Generic;
 using System.IO;
 using Qaplay.Agent;
-using Qaplay.UGUI;
 using UnityEditor;
 using UnityEngine;
 
@@ -38,13 +37,13 @@ namespace Qaplay.Editor
 
         void OnEnable()
         {
-            UguiRecorder.Changed += Repaint;
+            UiRecording.Changed += Repaint;
             EditorApplication.playModeStateChanged += OnPlayModeChanged;
         }
 
         void OnDisable()
         {
-            UguiRecorder.Changed -= Repaint;
+            UiRecording.Changed -= Repaint;
             EditorApplication.playModeStateChanged -= OnPlayModeChanged;
         }
 
@@ -53,9 +52,9 @@ namespace Qaplay.Editor
             switch (change)
             {
                 case PlayModeStateChange.ExitingPlayMode:
-                    if (UguiRecorder.IsRecording && Pending.Length == 0)
+                    if (UiRecording.IsRecording && Pending.Length == 0)
                         Report("Recording stopped because the game stopped. Use \"Save recording to a file...\" to keep it.", MessageType.None);
-                    UguiRecorder.Stop();
+                    UiRecording.Stop();
                     break;
                 case PlayModeStateChange.EnteredEditMode:
                     // "Run from start": 게임을 끈 다음 다시 켠다
@@ -107,22 +106,22 @@ namespace Qaplay.Editor
                  "as one line. When you are done, press \"Stop recording\" and save the lines to a file.");
             using (new EditorGUI.DisabledScope(changing))
             {
-                if (GUILayout.Button(UguiRecorder.IsRecording ? "Stop recording" : "Start recording", GUILayout.Height(26)))
+                if (GUILayout.Button(UiRecording.IsRecording ? "Stop recording" : "Start recording", GUILayout.Height(26)))
                     ToggleRecording();
             }
 
             // 이 창에서 시작한 기록만 보여 준다. 기록기는 테스트 같은 다른 곳에서도 쓰이므로,
             // 거기서 남은 줄을 이 창의 기록처럼 보여 주거나 저장하게 두지 않는다
-            bool hasLines = m_Recorded && UguiRecorder.Lines.Count > 0;
+            bool hasLines = m_Recorded && UiRecording.Lines.Count > 0;
             string shown = hasLines
-                ? UguiRecorder.ToYaml()
-                : UguiRecorder.IsRecording && m_Recorded
+                ? UiRecording.ToYaml()
+                : UiRecording.IsRecording && m_Recorded
                     ? "Recording. Click buttons in the Game view."
                     : "Nothing recorded yet.";
             m_Scroll = EditorGUILayout.BeginScrollView(m_Scroll, GUILayout.MinHeight(110));
             EditorGUILayout.SelectableLabel(shown, EditorStyles.textArea, GUILayout.ExpandHeight(true));
             EditorGUILayout.EndScrollView();
-            if (hasLines && UguiRecorder.Lines.Exists(line => line.StartsWith("#", StringComparison.Ordinal)))
+            if (hasLines && UiRecording.Lines.Exists(line => line.StartsWith("#", StringComparison.Ordinal)))
                 Hint("Lines starting with # are clicks that were not recorded: nothing at that spot takes a click. " +
                      "They are ignored when the rule runs.");
             using (new EditorGUI.DisabledScope(!hasLines))
@@ -171,9 +170,9 @@ namespace Qaplay.Editor
 
         void ToggleRecording()
         {
-            if (UguiRecorder.IsRecording)
+            if (UiRecording.IsRecording)
             {
-                UguiRecorder.Stop();
+                UiRecording.Stop();
                 Report("Recording stopped. Use \"Save recording to a file...\" to keep it.", MessageType.None);
             }
             else Request("record");
@@ -211,7 +210,7 @@ namespace Qaplay.Editor
             switch (action)
             {
                 case "record":
-                    UguiRecorder.Start();
+                    UiRecording.Start();
                     m_Recorded = true;
                     Report("Recording. Click buttons in the Game view.", MessageType.None);
                     break;
@@ -226,7 +225,7 @@ namespace Qaplay.Editor
 
         void SaveRecording(string path)
         {
-            File.WriteAllText(path, UguiRecorder.ToYaml());
+            File.WriteAllText(path, UiRecording.ToYaml());
             AssetDatabase.Refresh();
             m_Path = path;
             Report("Saved: " + path + "\nYou can check and run it in step 2 below.", MessageType.Info);
