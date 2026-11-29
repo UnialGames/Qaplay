@@ -186,13 +186,17 @@ namespace Qaplay.Runner
         readonly List<UiSelector> m_Never = new List<UiSelector>();
         AgentClient m_Client;
         Dictionary<string, object> m_Hello;
+        // 찾는 것이 따로 있을 때(qaplay bugs explore): 종류와 무슨 일인지를 받아 그것인지 답한다. 찾으면 m_Hit에 두고 멈춘다
+        readonly Func<string, string, bool> m_Wanted;
+        Finding m_Hit;
         // 방금 띄워서 이미 처음 상태인지, 지금까지 몇 번 처음으로 돌아갔는지
         bool m_Fresh;
         int m_Begun, m_Taken;
         string m_Stopped;
 
-        Explore(Args args, ProjectSettings settings)
+        Explore(Args args, ProjectSettings settings, Func<string, string, bool> wanted)
         {
+            m_Wanted = wanted;
             if (settings.Explore?.GetValueOrDefault("avoid") is List<object> never)
                 foreach (object entry in never)
                 {
@@ -218,28 +222,52 @@ namespace Qaplay.Runner
 
         public static int Run(Args args, ProjectSettings settings, IssueTrackers trackers)
         {
-            var explore = new Explore(args, settings);
+            var explore = new Explore(args, settings, null);
             explore.Walk();
-            int taken = explore.m_Taken;
-            List<Finding> findings = explore.m_Findings;
             // 이번에 올린 버그를 이슈 관리 도구에도 보낸다. 보내지 못해도 탐색 결과는 그대로다
-            if (explore.m_Bugs != null && settings.Issues != null && findings.Exists(f => f.bug != null)) BugCommands.Sync(explore.m_Bugs, settings, trackers);
+            if (explore.m_Bugs != null && settings.Issues != null && explore.m_Findings.Exists(f => f.bug != null)) BugCommands.Sync(explore.m_Bugs, settings, trackers);
+            explore.Report(args);
+            return explore.m_Findings.Count == 0 ? 0 : 1;
+        }
 
-            if (explore.m_Stopped != null) Console.WriteLine("stopped: " + explore.m_Stopped);
-            int reproduced = findings.FindAll(f => f.reproduced == true).Count;
-            Console.WriteLine("explored " + taken + " tap(s): " + findings.Count + " finding(s)"
-                              + (findings.Count == 0 ? "" : " (" + reproduced + " reproduced) in " + explore.m_Folder));
+        /// <summary>찾던 것을 찾았을 때 부른 쪽에 넘기는 것.</summary>
+        internal sealed class Hit
+        {
+            public string kind, evidence, file, log;
+            /// <summary>처음 상태에서 다시 돌려 같은 일이 났는지. 다시 돌려 보지 못했으면 null.</summary>
+            public bool? reproduced;
+            public int steps;
+        }
+
+        /// <summary>
+        /// 그것(wanted가 참이라고 답하는 문제)을 찾을 때까지 탐색한다. 찾으면 거기서 멈추고 돌려준다. 못 찾으면 null.
+        /// 그것은 버그로 올리지 않는다: 부른 쪽이 가진 버그에 붙인다. 가다가 만난 다른 문제는 여느 탐색처럼 남기고 올린다.
+        /// </summary>
+        internal static Hit Look(Args args, ProjectSettings settings, Func<string, string, bool> wanted)
+        {
+            var explore = new Explore(args, settings, wanted);
+            explore.Walk();
+            explore.Report(args);
+            Finding hit = explore.m_Hit;
+            return hit == null ? null : new Hit { kind = hit.kind, evidence = hit.evidence, file = hit.file, log = hit.log, reproduced = hit.reproduced, steps = hit.taps.Count };
+        }
+
+        void Report(Args args)
+        {
+            if (m_Stopped != null) Console.WriteLine("stopped: " + m_Stopped);
+            int reproduced = m_Findings.FindAll(f => f.reproduced == true).Count;
+            Console.WriteLine("explored " + m_Taken + " tap(s): " + m_Findings.Count + " finding(s)"
+                              + (m_Findings.Count == 0 ? "" : " (" + reproduced + " reproduced) in " + m_Folder));
             if (args.Json)
                 Program.PrintJson(new Dictionary<string, object>
                 {
-                    ["taps"] = taken, ["seed"] = explore.m_Seed, ["strategy"] = explore.m_Strategy.Name, ["stopped"] = explore.m_Stopped,
-                    ["findings"] = findings.ConvertAll(f => (object)new Dictionary<string, object>
+                    ["taps"] = m_Taken, ["seed"] = m_Seed, ["strategy"] = m_Strategy.Name, ["stopped"] = m_Stopped,
+                    ["findings"] = m_Findings.ConvertAll(f => (object)new Dictionary<string, object>
                     {
                         ["kind"] = f.kind, ["message"] = f.First, ["at"] = f.at, ["found"] = f.found, ["steps"] = f.taps.Count, ["reproduced"] = f.reproduced,
                         ["times"] = f.times, ["file"] = f.file, ["bug"] = f.bug,
                     }),
                 });
-            return findings.Count == 0 ? 0 : 1;
         }
 
         // 누르며 돌아다닌다. 누른 횟수(눌리지 않은 시도 포함)는 m_Taken에 센다
@@ -440,6 +468,13 @@ namespace Qaplay.Runner
                                   : finding.reproduced == false ? "NOT reproduced when replayed from the first state"
                                   : "reproduced with " + finding.taps.Count + " of " + finding.found + " tap(s)"));
             Console.WriteLine("      path saved to " + finding.file + (log == null ? "" : "; log saved to " + log));
+            // 찾던 것이면 여기서 멈춘다. 따로 버그로 올리지 않는다: 부른 쪽이 그 버그에 붙인다
+            if (m_Wanted != null && m_Hit == null && m_Wanted(kind, evidence))
+            {
+                m_Hit = finding;
+                m_Stopped ??= "found what was looked for";
+                return;
+            }
             if (finding.reproduced != true || m_Bugs == null) return;
 
             // 버그로 올린다. qaplay run이 그 규칙을 돌려 실패했을 때와 같은 모습이다

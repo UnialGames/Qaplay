@@ -190,6 +190,9 @@ namespace Qaplay.Runner
             "  qaplay bugs delete ID\n" +
             "  qaplay bugs promote ID [--to DIR]    turn the steps of a bug into a regression rule (default folder: regression)\n" +
             "  qaplay bugs verify ID                run that rule: passing marks the bug verified, failing reopens it\n" +
+            "  qaplay bugs explore ID [--replace]   for a bug without steps: explore until its problem happens again (the exception in its log,\n" +
+            "                                       or a crash or a freeze), then keep the shortest path found as its steps.\n" +
+            "                                       Takes the options of qaplay explore (--steps, --seed, --strategy)\n" +
             "  qaplay bugs sync                     send the bugs to the issue tracker of the settings (issues), and bring back their status;\n" +
             "                                       run, pull, report and verify do this too\n" +
             "  [--bugs DIR]                         where bugs are kept (default qaplay-bugs)";
@@ -213,6 +216,7 @@ namespace Qaplay.Runner
                 case "delete": return Delete(store, Id(args));
                 case "promote": return Promote(args, store, Id(args));
                 case "verify": code = Verify(args, store, Id(args)); break;
+                case "explore": code = Explore(args, store, Id(args), settings); break;
                 case "sync":
                     if (settings.Issues == null)
                         throw new UsageException("no issue tracker is connected in " + settings.File + ": connect one in Unity (Project Settings > qaplay) or with qaplay bugs jira");
@@ -387,6 +391,97 @@ namespace Qaplay.Runner
             bug["rule"] = path;
             store.Save(bug);
             Console.WriteLine(path);
+            return 0;
+        }
+
+        // 제보의 로그에서 예외들을 읽는다: "[Exception] 종류: 메시지" 줄과 그 바로 아래의 스택 한 줄(같은 버그인지 가리는 데 쓴다)
+        internal static List<string> ExceptionsIn(string log)
+        {
+            var found = new List<string>();
+            string[] lines = log.Replace("\r\n", "\n").Split('\n');
+            for (int n = 0; n < lines.Length; n++)
+            {
+                if (!lines[n].StartsWith("[Exception] ", StringComparison.Ordinal)) continue;
+                string evidence = lines[n].Substring("[Exception] ".Length);
+                if (n + 1 < lines.Length && !lines[n + 1].StartsWith("[", StringComparison.Ordinal)) evidence += "\n" + lines[n + 1];
+                found.Add(evidence);
+            }
+            return found;
+        }
+
+        static bool Replayable(string stepsFile)
+        {
+            if (!File.Exists(stepsFile)) return false;
+            try
+            {
+                return RuleReader.Read(File.ReadAllText(stepsFile).Replace("\r\n", "\n")).steps.Count > 0;
+            }
+            catch (FormatException)
+            {
+                return false;
+            }
+        }
+
+        // 재현 스텝이 없는 버그: 그 버그의 문제(로그에 남은 예외, 또는 크래시나 프리징)를 탐색으로 다시 찾아, 확인하고 줄인 경로를 재현 스텝으로 붙인다
+        static int Explore(Args args, BugStore store, string id, ProjectSettings settings)
+        {
+            Dictionary<string, object> bug = store.Load(id);
+            string folder = store.FolderOf(id), stepsFile = Path.Combine(folder, "steps.yaml"), logFile = Path.Combine(folder, "log.txt");
+            if (!args.Replace && Replayable(stepsFile))
+                throw new UsageException("bug " + id + " already has steps that can be replayed (qaplay bugs show " + id + "); add --replace to look for a new path and replace them");
+
+            // 무엇을 찾을지: 예외는 첫 줄이 같거나, 종류와 맨 위 호출 지점이 같은 것(버그를 가리는 기준과 같다). 크래시와 프리징은 종류
+            string kind = bug.GetValueOrDefault("kind") as string;
+            bool lost = kind == "crash" || kind == "freeze";
+            var firsts = new HashSet<string>();
+            var prints = new HashSet<string>();
+            if (File.Exists(logFile))
+                foreach (string evidence in ExceptionsIn(File.ReadAllText(logFile)))
+                {
+                    firsts.Add(evidence.Split('\n')[0].Trim());
+                    prints.Add(BugStore.Fingerprint("exception", "", evidence));
+                }
+            if (kind == "exception")
+            {
+                firsts.Add(((string)bug["title"]).Trim());
+                if (bug.GetValueOrDefault("fingerprint") is string known) prints.Add(known);
+            }
+            if (firsts.Count == 0 && !lost)
+                throw new UsageException("bug " + id + " gives exploring nothing to recognise: it is not a crash or a freeze, and its log has no exception. "
+                                         + "Exploring finds exceptions, crashes and freezes only");
+            string looking = lost ? "a " + kind : firsts.Count == 1 ? new List<string>(firsts)[0] : firsts.Count + " exceptions from its log";
+            Console.WriteLine("bug " + id + ": looking for " + looking);
+
+            Runner.Explore.Hit hit = Runner.Explore.Look(args, settings, (found, evidence) =>
+                found == "exception"
+                    ? firsts.Contains(evidence.Split('\n')[0].Trim()) || prints.Contains(BugStore.Fingerprint("exception", "", evidence))
+                    : lost && found == kind);
+            if (hit == null)
+            {
+                Console.WriteLine("bug " + id + ": not found. Try more taps (--steps) or another --seed");
+                return 1;
+            }
+            if (hit.reproduced != true)
+            {
+                // 재현이 확인된 경로만 스텝으로 둔다
+                Console.WriteLine("bug " + id + ": it happened, but " + (hit.reproduced == null
+                                      ? "the path could not be replayed to confirm it (the runner has to start the game or the game needs a reset, and --replays must not be 0)"
+                                      : "not again when replayed from the first state")
+                                  + ". The path as it was found is " + hit.file + " (not kept as the steps)");
+                return 1;
+            }
+
+            File.Copy(hit.file, stepsFile, true);
+            if (hit.log != null && File.Exists(hit.log)) File.Copy(hit.log, Path.Combine(folder, "explore-log.txt"), true);
+            bug = store.Load(id); // 탐색하는 동안 다른 버그가 올라갔을 수 있지만 이 버그는 그대로다
+            bug["stepsFrom"] = "explore";
+            // 다음에 같은 문제가 나면 이 버그의 횟수가 오르게 한다. 같은 문제가 이미 다른 버그로 있으면 그 사실만 알린다
+            string print = BugStore.Fingerprint(hit.kind, Path.GetFileNameWithoutExtension(hit.file), hit.evidence);
+            Dictionary<string, object> twin = store.All().Find(b => print.Equals(b.GetValueOrDefault("fingerprint")) && !id.Equals(b["id"]));
+            if (!bug.ContainsKey("fingerprint") && twin == null) bug["fingerprint"] = print;
+            store.Save(bug);
+            Console.WriteLine("bug " + id + ": steps found by exploring (" + hit.steps + " tap(s)), saved to " + Path.GetFullPath(stepsFile)
+                              + (twin == null ? "" : "; the same problem is also bug " + twin["id"]));
             return 0;
         }
 

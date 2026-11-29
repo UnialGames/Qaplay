@@ -1033,4 +1033,48 @@ public class RunnerTests
             StringAssert.Contains("bug 0001 seen 2 times", m_Output);
         }
     }
+
+    // 재현 스텝이 없는 제보: 테스터가 예외를 보고 제보했는데 조작 이력이 없다.
+    // 그 제보의 로그에 남은 예외가 다시 날 때까지 탐색해, 확인하고 줄인 경로를 그 버그의 재현 스텝으로 붙인다
+    [UnityTest]
+    public IEnumerator BugsExplore_FindsTheStepsForAReportThatHasNone()
+    {
+        ClearDeviceReports();
+        yield return FreshScreen();
+
+        // 테스터가 예외 버튼을 눌렀다. 이번에는 예외가 Unity의 로그를 그대로 거치게 둔다: 제보에 붙는 로그에 남아야 한다
+        LogAssert.Expect(LogType.Exception, "InvalidOperationException: " + SampleException);
+        Vector2 button = UguiTap.PointOf(UguiDumper.Dump(), new UiSelector { name = "ExceptionButton" });
+        yield return TouchInjector.Tap(button.x, button.y);
+        // 조작 이력 없이 제보한다(이력이 지워진 뒤에 제보한 것처럼)
+        UiRecording.ForgetHistory();
+        yield return BugReporter.Create("상점에서 뭔가 누르다 에러", null, _ => { });
+        yield return RunQaplay("bugs", "pull", "--port", Port);
+        Assert.AreEqual(0, m_ExitCode, m_Output);
+        string folder = Path.Combine(m_Temp, "qaplay-bugs", "0001");
+        StringAssert.Contains("[Exception] InvalidOperationException: " + SampleException, File.ReadAllText(Path.Combine(folder, "log.txt")));
+        StringAssert.DoesNotContain("tapOn", File.ReadAllText(Path.Combine(folder, "steps.yaml")));
+
+        using (var quiet = new QuietExceptions(m_Server, SampleException))
+        {
+            yield return RunQaplay("bugs", "explore", "1", "--port", Port, "--strategy", "random", "--seed", "1", "--steps", "120");
+            UnityEngine.Debug.Log("[dbg] bugs explore said:\n" + m_Output);
+            Assert.AreEqual(0, m_ExitCode, m_Output);
+            StringAssert.Contains("bug 0001: looking for InvalidOperationException: " + SampleException, m_Output);
+            StringAssert.Contains("bug 0001: steps found by exploring (1 tap(s))", m_Output);
+            StringAssert.EndsWith("---\n- reset: all\n- seed: 1\n- tapOn: { name: ExceptionButton }\n", File.ReadAllText(Path.Combine(folder, "steps.yaml")));
+
+            // 찾던 것은 그 버그에 붙을 뿐, 버그가 하나 더 생기지 않는다
+            yield return RunQaplay("bugs", "list");
+            StringAssert.Contains("0001  open", m_Output);
+            StringAssert.DoesNotContain("0002", m_Output);
+
+            // 이제 그 버그는 다른 버그처럼 회귀 규칙이 된다
+            yield return RunQaplay("bugs", "promote", "1", "--to", Path.Combine(m_Temp, "regression"));
+            Assert.AreEqual(0, m_ExitCode, m_Output);
+            yield return RunQaplay("bugs", "verify", "1", "--port", Port, "--retries", "0");
+            Assert.AreEqual(1, m_ExitCode, m_Output);
+            StringAssert.Contains("bug 0001 is open: the regression rule fails", m_Output);
+        }
+    }
 }

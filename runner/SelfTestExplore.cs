@@ -170,6 +170,7 @@ namespace Qaplay.Runner
         {
             Shrinking();
             Guided();
+            StepsForABug();
             string folder = Path.Combine(Path.GetTempPath(), "qaplay-selftest-" + Guid.NewGuid().ToString("N"));
             const string seed = "5";
             try
@@ -302,6 +303,102 @@ namespace Qaplay.Runner
                     try { Explore(new StringWriter(), bad); Check(false, "bad usage is refused: " + string.Join(" ", bad)); }
                     catch (UsageException) { }
                 }
+            }
+            finally
+            {
+                if (Directory.Exists(folder)) Directory.Delete(folder, true);
+            }
+        }
+
+        static int Bugs(TextWriter said, params string[] argv)
+        {
+            TextWriter output = Console.Out;
+            Console.SetOut(said);
+            try
+            {
+                return BugCommands.Run(new Args(argv), ProjectSettings.Load(Path.Combine(Path.GetTempPath(), "qaplay-selftest-no-settings.json")), null, Modules.None);
+            }
+            finally
+            {
+                Console.SetOut(output);
+            }
+        }
+
+        // qaplay bugs explore: 재현 스텝이 없는 버그의 문제를 탐색으로 다시 찾아 스텝으로 붙인다
+        static void StepsForABug()
+        {
+            string folder = Path.Combine(Path.GetTempPath(), "qaplay-selftest-" + Guid.NewGuid().ToString("N"));
+            try
+            {
+                string bugs = Path.Combine(folder, "bugs");
+                var store = new BugStore(bugs);
+                const string log = "[Log] shop opened\n[Exception] Boom: it broke\nat Shop.Boom ()\n[Log] later\n";
+                // 테스터의 제보처럼: 스텝은 비어 있고 로그만 있다
+                string Report(BugStore into, string title, string kind, string logText)
+                {
+                    Dictionary<string, object> bug = into.Create(kind, title);
+                    string id = (string)bug["id"];
+                    File.WriteAllText(Path.Combine(into.FolderOf(id), "steps.yaml"), "");
+                    if (logText != null) File.WriteAllText(Path.Combine(into.FolderOf(id), "log.txt"), logText);
+                    return id;
+                }
+                string[] Command(string id, int port, string where, params string[] more)
+                {
+                    var argv = new List<string> { "bugs", "explore", id, "--port", port.ToString(), "--strategy", "random", "--seed", "5", "--steps", "80", "--bugs", where, "--out", Path.Combine(folder, "paths") };
+                    argv.AddRange(more);
+                    return argv.ToArray();
+                }
+                const string shortest = "---\n- reset: all\n- seed: 5\n- tapOn: { id: home.open }\n- tapOn: { name: BoomButton }\n";
+
+                // ---- 로그에 예외가 남은 제보: 그 예외가 다시 날 때까지 탐색하고, 확인하고 줄인 경로를 스텝으로 둔다 ----
+                Report(store, "팝업에서 누르면 에러", "manual", log);
+                var said = new StringWriter();
+                int code = Bugs(said, Command("1", new FakeShop("exception", true).port, bugs));
+                string steps = File.ReadAllText(Path.Combine(bugs, "0001", "steps.yaml"));
+                Check(code == 0 && steps.EndsWith(shortest), "the bug gets the shortest path found as its steps: " + said);
+                Check(said.ToString().Contains("bug 0001: looking for Boom: it broke") && said.ToString().Contains("bug 0001: steps found by exploring (2 tap(s))"), "and says so: " + said);
+                Check(said.ToString().Contains("stopped: found what was looked for") && !said.ToString().Contains("explored 80 tap(s)"), "exploring stops there");
+                Dictionary<string, object> found = store.Load("0001");
+                Check("explore".Equals(found["stepsFrom"]) && "exception|Boom|at Shop.Boom ()".Equals(found["fingerprint"]) && Convert.ToInt32(found["count"]) == 1,
+                    "the bug remembers where the steps came from, and what to recognise the problem by next time");
+                Check(store.All().Count == 1 && !said.ToString().Contains("registered"), "what was looked for is not registered as another bug");
+
+                // ---- 스텝이 이미 있으면 바꾸라고 해야 바꾼다 ----
+                try { Bugs(new StringWriter(), Command("1", new FakeShop("exception", true).port, bugs)); Check(false, "steps that are there are not replaced"); }
+                catch (UsageException e) { Check(e.Message.Contains("already has steps") && e.Message.Contains("--replace"), "unless asked: " + e.Message); }
+                Check(Bugs(new StringWriter(), Command("1", new FakeShop("exception", true).port, bugs, "--replace")) == 0, "--replace looks again");
+
+                // ---- 알아볼 것이 없는 제보: 로그에 예외가 없고 크래시도 프리징도 아니다 ----
+                string plain = Report(store, "버튼 색이 이상해요", "manual", "[Log] nothing wrong here\n");
+                try { Bugs(new StringWriter(), Command(plain, new FakeShop("exception", true).port, bugs)); Check(false, "a bug with nothing to recognise is refused"); }
+                catch (UsageException e) { Check(e.Message.Contains("nothing to recognise"), "with why: " + e.Message); }
+
+                // ---- 다른 예외를 찾는 제보: 못 찾는다. 가다가 만난 문제는 여느 탐색처럼 버그로 올라간다(여기서는 이미 있는 0001로 모인다) ----
+                string other = Report(store, "다른 에러", "manual", "[Exception] Other: not this one\nat Elsewhere ()\n");
+                said = new StringWriter();
+                code = Bugs(said, Command(other, new FakeShop("exception", true).port, bugs));
+                Check(code == 1 && said.ToString().Contains("bug " + other + ": not found") && File.ReadAllText(Path.Combine(bugs, other, "steps.yaml")) == "", "what is not found leaves the bug as it was: " + said);
+                Check(said.ToString().Contains("bug 0001 seen 2 times") && said.ToString().Contains("explored 80 tap(s)"), "other problems met on the way are registered as usual: " + said);
+
+                // ---- 한 번만 나는 문제: 찾았어도 다시 나지 않으면 스텝으로 두지 않는다 ----
+                string rare = Report(store, "가끔 에러", "manual", log);
+                said = new StringWriter();
+                code = Bugs(said, Command(rare, new FakeShop("once", true).port, bugs));
+                Check(code == 1 && said.ToString().Contains("not again when replayed") && File.ReadAllText(Path.Combine(bugs, rare, "steps.yaml")) == "", "only a path that was reproduced becomes the steps: " + said);
+
+                // ---- 자동으로 올라갔던 예외 버그(스텝이 없어짐): 제목과, 같은 버그를 가리는 값으로 알아본다 ----
+                string second = Path.Combine(folder, "bugs2");
+                var auto = new BugStore(second);
+                string lostSteps = Report(auto, "Boom: it broke", "exception", null);
+                Check(Bugs(new StringWriter(), Command(lostSteps, new FakeShop("exception", true).port, second)) == 0
+                      && File.ReadAllText(Path.Combine(second, lostSteps, "steps.yaml")).EndsWith(shortest), "an exception bug is recognised by its title");
+
+                // ---- 크래시 버그: 종류로 알아본다. 붙기만 한 게임은 다시 돌려 볼 수 없어 스텝으로 두지 못하고, 그렇게 알린다 ----
+                string crash = Report(auto, "Crash while running shop", "crash", null);
+                said = new StringWriter();
+                code = Bugs(said, Command(crash, new FakeShop("crash", true).port, second));
+                Check(code == 1 && said.ToString().Contains("bug " + crash + ": looking for a crash") && said.ToString().Contains("could not be replayed to confirm"),
+                    "a crash is looked for by its kind; without a way to replay it is not kept: " + said);
             }
             finally
             {

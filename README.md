@@ -84,7 +84,7 @@ with qaplay.connect() as game:
 - [시트 연동](docs/sheet.md)
 - [실행 리포트](docs/reports.md)
 - [CI에서 돌리기](docs/ci.md)
-- [자동 탐색](docs/explore.md)
+- [자동 탐색](docs/explore.md) (재현 스텝이 없는 버그에 스텝을 붙이는 `qaplay bugs explore`는 [버그 리포트](docs/bugs.md) 7절)
 - [iOS 기기에서 돌리기](docs/ios.md) (작성만 했고 Mac과 기기에서는 아직 확인하지 않았다)
 - [AI 도구용 안내](unity/Packages/com.qaplay.core/Documentation~/ai-guide.md)
 - [Mock 연결 안내](unity/Packages/com.qaplay.core/Documentation~/mock-guide.md)
