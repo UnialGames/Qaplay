@@ -84,7 +84,7 @@ namespace Qaplay.Runner
                 Dictionary<string, object> response = Request("hello", new Dictionary<string, object>
                 {
                     ["protocol"] = new Dictionary<string, object> { ["min"] = 1, ["max"] = 1 },
-                    ["client"] = new Dictionary<string, object> { ["name"] = "qaplay-runner", ["version"] = "0.1.0" },
+                    ["client"] = new Dictionary<string, object> { ["name"] = "qaplay-runner", ["version"] = Program.Version },
                 });
                 if (!true.Equals(response["ok"]))
                 {

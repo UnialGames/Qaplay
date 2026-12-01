@@ -14,6 +14,16 @@ Python 테스트 스크립트 ──► 러너 (.NET CLI) ──TCP──► 에
 - 러너: 기기 연결, 테스트 실행과 판정, 크래시 복구, 리포트
 - 대상: Unity 6.3 LTS 이상, Input System, uGUI (이후 UI Toolkit)
 
+## 설치
+
+새 프로젝트에는 Unity의 Package Manager에서 Git 주소로 넣는다. 러너는 Project Settings > qaplay의 "설치" 버튼이 받아 준다([설치와 배포](docs/install.md)).
+
+```
+https://github.com/UnialGames/Qaplay.git?path=unity/Packages/com.qaplay.core
+```
+
+> 러너의 릴리스는 아직 올리지 않았다. 그때까지는 아래처럼 저장소에서 러너를 빌드해 쓴다.
+
 ## 써 보기
 
 샘플 프로젝트(`unity/`)를 Unity 6.3으로 열고 Play를 누르면 게임 안의 에이전트가 `127.0.0.1:27275`에서 기다린다. 다른 터미널에서 러너를 빌드해 붙는다(.NET 10 SDK 필요).
@@ -83,6 +93,7 @@ with qaplay.connect() as game:
 - [프로젝트 설정](docs/settings.md)
 - [시트 연동](docs/sheet.md)
 - [실행 리포트](docs/reports.md)
+- [설치와 배포](docs/install.md)
 - [CI에서 돌리기](docs/ci.md)
 - [자동 탐색](docs/explore.md) (재현 스텝이 없는 버그에 스텝을 붙이는 `qaplay bugs explore`는 [버그 리포트](docs/bugs.md) 7절)
 - [iOS 기기에서 돌리기](docs/ios.md) (작성만 했고 Mac과 기기에서는 아직 확인하지 않았다)

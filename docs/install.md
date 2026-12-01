@@ -1,0 +1,59 @@
+# 설치와 배포
+
+새 Unity 프로젝트에 qaplay를 넣어 쓰는 방법과, 그러려면 저장소 쪽에서 무엇을 내야 하는지를 적는다.
+
+- 상태(2026-12-01): 러너의 배포와 설치 버튼까지 만들었다(12단계 조각 1). **실제 GitHub 릴리스는 아직 없다.** 설치 버튼은 이 PC에 띄운 가짜 릴리스 서버로 확인했다. 릴리스 워크플로는 작성만 했고 돌려 보지 않았다
+- 아직 남은 것: 옛 입력 설정에서 탭이 전달되지 않는데 통과로 나오는 문제, 샘플과 설치 안내, 버전 태그([작업 계획](plan.md) 12단계)
+
+## 1. 새 프로젝트에 설치하기
+
+1. Unity의 Package Manager에서 "Install package from git URL"에 다음을 넣는다.
+
+   ```
+   https://github.com/UnialGames/Qaplay.git?path=unity/Packages/com.qaplay.core
+   ```
+
+   Input System과 uGUI 패키지는 함께 받아진다. Unity 6.3(6000.3) 이상이어야 한다.
+
+2. Project Settings > qaplay를 연다. 맨 위 "qaplay 러너" 줄의 **설치**를 누른다.
+
+   - 이 패키지와 같은 버전의 러너(약 40 MB)를 받아 사용자 폴더에 푼다. 받는 동안 진행을 보여 주고, 그만둘 수 있다.
+   - .NET이 묶음에 들어 있어 따로 설치할 것이 없다. 시트와 Jira 모듈도 함께 들어 있다.
+   - 한 번 받으면 이 PC의 다른 프로젝트도 같은 버전은 그대로 쓴다.
+
+3. 같은 화면의 목록을 위에서부터 따라간다(게임을 어디서 돌릴지, 규칙 폴더 등).
+
+지금 알아 둘 것
+
+- 프로젝트의 입력 설정(Project Settings > Player > Active Input Handling)이 옛 Input Manager뿐이면 탭이 게임에 전달되지 않는다. "Input System Package (New)"나 "Both"여야 한다. 지금은 도구가 이것을 알리지 않고 규칙이 통과한 것처럼 나온다. 다음 조각에서 고친다.
+
+## 2. 러너가 놓이는 곳
+
+| 무엇 | 어디 |
+|---|---|
+| 설치된 러너 | 사용자 폴더의 `.qaplay/runner/버전/qaplay`(Windows는 `qaplay.exe`). 환경 변수 `QAPLAY_HOME`으로 `.qaplay`의 위치를 바꾼다 |
+| 받아 오는 주소 | `https://github.com/UnialGames/Qaplay/releases/download/v버전/qaplay-runner-플랫폼.zip`과 그 옆의 `.sha256` |
+| 플랫폼 | `win-x64`, `osx-arm64`, `osx-x64`, `linux-x64` |
+
+- 에디터가 러너를 찾는 순서: Preferences > qaplay에서 직접 고른 것, 환경 변수 `QAPLAY_RUNNER`, 이 프로젝트 위쪽 폴더의 러너 빌드(qaplay 저장소 안에서 쓸 때), 설치된 러너, `PATH`.
+- 받은 묶음은 체크섬(SHA-256)이 맞을 때만 설치한다. 체크섬 파일이 없거나 다르면 설치하지 않고 까닭을 알린다.
+- 회사 안의 미러에서 받으려면 환경 변수 `QAPLAY_RELEASES`에 `.../releases/download`에 해당하는 주소를 준다.
+- 다시 받으려면 Preferences > qaplay의 "다시 설치"를 누른다.
+- 그 버전의 릴리스가 없으면 그렇다고 알린다. 브랜치에서 설치한 패키지는 릴리스보다 앞서 있을 수 있다. 그때는 저장소를 받아 러너를 빌드한다(`dotnet build runner -c Release`, .NET 10 SDK).
+
+## 3. 릴리스 만들기(저장소를 관리하는 쪽)
+
+러너와 Unity 패키지는 같은 버전으로 함께 낸다.
+
+1. 버전을 올린다: `runner/qaplay.csproj`의 `Version`과 `unity/Packages/com.qaplay.core/package.json`의 `version`. 둘이 다르면 묶음을 만드는 스크립트가 멈춘다.
+2. 그 버전의 태그를 올린다(`v0.1.0`). `.github/workflows/release.yml`이 OS마다 러너를 만들어 그 태그의 릴리스에 올린다.
+3. 사용자는 패키지를 그 태그로 설치한다: 위 주소 끝에 `#v0.1.0`.
+
+- 묶음은 `scripts/publish_runner.py 플랫폼`이 만든다(`dist/qaplay-runner-플랫폼.zip`, `.sha256`). 워크플로와 사람이 같은 스크립트를 쓴다.
+- Mac용은 Mac에서 만든다. 실행 파일의 서명을 SDK가 Mac에서만 넣고, 서명이 없으면 Apple Silicon에서 실행되지 않는다.
+- 빌드 서버는 러너를 빌드하는 대신 릴리스의 묶음을 받아 풀어 써도 된다.
+
+## 4. 확인한 것과 아직인 것
+
+- 확인(Windows): 묶음 만들기(38.6 MB), 묶음을 푼 러너가 혼자 도는지(`selftest ok`, 모듈 셋), 빈 프로젝트에 Git 주소로 설치, 가짜 릴리스 서버로 설치 버튼의 함수(되는 경우와 안 되는 경우 넷), 설치된 러너로 버튼 누르기
+- 아직: 실제 GitHub 릴리스와 워크플로, Mac과 Linux의 묶음, 버튼을 사람이 눌렀을 때의 진행 창, .NET이 없는 PC에서의 실행

@@ -20,7 +20,7 @@ GitHub Actions ──(작업)──► 빌드 서버(자체 러너) ──USB─
 | 무엇 | 왜 |
 |---|---|
 | GitHub Actions 자체 러너 | 게임 저장소의 Settings > Actions > Runners에서 등록한다. 라벨을 하나 붙인다(예시는 `qa-devices`) |
-| .NET 10 SDK | qaplay 러너를 빌드한다. 처음 빌드할 때 NuGet에서 패키지를 받으므로 인터넷이 필요하다 |
+| .NET 10 SDK | qaplay 러너를 빌드한다. 처음 빌드할 때 NuGet에서 패키지를 받으므로 인터넷이 필요하다. 릴리스가 올라온 뒤에는 빌드하는 대신 릴리스의 러너 묶음을 받아 풀어 써도 된다([설치와 배포](install.md) 3절) |
 | Android platform-tools(`adb`)를 PATH에 | 앱을 설치하고 기기와 이야기한다 |
 | 기기 | USB 디버깅을 켜고, 그 PC의 디버깅을 "항상 허용"으로 승인해 둔다. `qaplay devices`에 `device`로 나와야 한다 |
 | 리포트를 쌓을 폴더 | 작업 폴더 밖의 고정된 경로(예시는 `D:\qaplay\reports`, `D:\qaplay\bugs`) |

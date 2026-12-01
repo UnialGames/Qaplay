@@ -36,7 +36,7 @@ namespace Qaplay.Editor
 
         /// <summary>
         /// 러너를 찾는다. 찾는 순서: 직접 고른 경로, 환경 변수 QAPLAY_RUNNER, 이 프로젝트의 위쪽 폴더들에 있는 runner 빌드 결과
-        /// (qaplay 저장소 안에서 쓰는 경우), PATH. 없으면 null.
+        /// (qaplay 저장소 안에서 쓰는 경우), 설정 화면의 "설치"로 받아 둔 이 패키지 버전의 러너(QaplayRunnerInstall), PATH. 없으면 null.
         /// </summary>
         public static string Find()
         {
@@ -50,6 +50,9 @@ namespace Qaplay.Editor
                     string candidate = Path.Combine(folder.FullName, "runner", "bin", build, "net10.0", FileName);
                     if (File.Exists(candidate)) return candidate;
                 }
+
+            string installed = QaplayRunnerInstall.Installed;
+            if (installed != null) return installed;
 
             foreach (string place in (Environment.GetEnvironmentVariable("PATH") ?? "").Split(Path.PathSeparator))
             {

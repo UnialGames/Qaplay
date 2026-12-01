@@ -38,6 +38,23 @@ namespace Qaplay.Editor
             EditorGUILayout.HelpBox(text, MessageType.None);
         }
 
+        /// <summary>러너를 받아 설치한다(시작하기와 Preferences의 "설치" 버튼). 진행을 보여 주고, 안 되면 까닭을 알린다.</summary>
+        internal static void InstallRunner()
+        {
+            string problem;
+            try
+            {
+                problem = QaplayRunnerInstall.Install((done, text) => EditorUtility.DisplayCancelableProgressBar("qaplay", text, done));
+            }
+            finally
+            {
+                EditorUtility.ClearProgressBar();
+            }
+            if (problem == "cancelled") return;
+            if (problem != null)
+                EditorUtility.DisplayDialog("qaplay", L("The runner could not be installed.\n\n", "러너를 설치하지 못했습니다.\n\n") + problem, "OK");
+        }
+
         static void RunnerNeeded()
         {
             EditorGUILayout.Space(6);
@@ -86,10 +103,13 @@ namespace Qaplay.Editor
             Title(L("Getting started", "시작하기"));
             // 0. 러너
             string runner = QaplayRunner.Find();
-            Row(runner != null ? Mark.Done : Mark.Todo, L("The qaplay runner", "qaplay 러너"),
-                runner ?? L("Not found. Build it in the qaplay folder (dotnet build runner -c Release), or pick qaplay.exe in Preferences > qaplay.",
-                    "찾지 못했습니다. qaplay 폴더에서 빌드하거나(dotnet build runner -c Release), Preferences > qaplay에서 qaplay.exe를 고르세요."),
-                () => SettingsService.OpenUserPreferences(QaplayPreferences.Path), L("Preferences", "Preferences"));
+            if (runner != null)
+                Row(Mark.Done, L("The qaplay runner", "qaplay 러너"), runner, () => SettingsService.OpenUserPreferences(QaplayPreferences.Path), L("Preferences", "Preferences"));
+            else
+                Row(Mark.Todo, L("The qaplay runner", "qaplay 러너"),
+                    L("Not installed. Install downloads the runner of this version (", "설치되어 있지 않습니다. \"설치\"를 누르면 이 버전(") + QaplayRunnerInstall.Version
+                    + L(", about 40 MB) and unpacks it into your user folder. Nothing else needs to be installed.", ", 약 40 MB)의 러너를 받아 사용자 폴더에 풉니다. 따로 설치할 것은 없습니다."),
+                    InstallRunner, L("Install", "설치"));
 
             // 1. 게임과 실행
             Dictionary<string, object> target = Part(m_Settings, "target");
@@ -215,9 +235,14 @@ namespace Qaplay.Editor
                     }
                     using (new EditorGUI.DisabledScope(QaplayRunner.Chosen.Length == 0))
                         if (GUILayout.Button(L("Find it by itself", "알아서 찾기"), GUILayout.Height(24), GUILayout.Width(130))) QaplayRunner.Chosen = "";
+                    if (GUILayout.Button(QaplayRunnerInstall.Installed == null ? L("Install", "설치") : L("Install again", "다시 설치"), GUILayout.Height(24), GUILayout.Width(110)))
+                        QaplaySettingsProvider.InstallRunner();
                 }
-                Hint(L("Without a pick, it is looked for in: the QAPLAY_RUNNER environment variable, the runner build in the folders above this project (when it is inside the qaplay repository), then PATH.",
-                    "고르지 않으면 이 순서로 찾습니다: 환경 변수 QAPLAY_RUNNER, 이 프로젝트 위쪽 폴더의 러너 빌드(qaplay 저장소 안에 있을 때), PATH."));
+                Hint(L("Without a pick, it is looked for in: the QAPLAY_RUNNER environment variable, the runner build in the folders above this project (when it is inside the qaplay repository), "
+                       + "the runner installed here (", "고르지 않으면 이 순서로 찾습니다: 환경 변수 QAPLAY_RUNNER, 이 프로젝트 위쪽 폴더의 러너 빌드(qaplay 저장소 안에 있을 때), 여기서 설치한 러너(")
+                     + QaplayRunnerInstall.Folder + L("), then PATH.", "), PATH."));
+                Hint(L("Install downloads version ", "\"설치\"는 이 패키지와 같은 버전(") + QaplayRunnerInstall.Version
+                     + L(" (the version of this package) from ", ")을 받습니다: ") + QaplayRunnerInstall.Url);
             }
             EditorGUIUtility.labelWidth = labelWidth;
         }

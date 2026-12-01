@@ -57,6 +57,7 @@ namespace Qaplay.Runner
             "                                       What must never be tapped (payment, log out) goes in the settings: explore.avoid\n" +
             "                                       Exit code 1 if anything was found\n" +
             "  qaplay devices [--platform ios]      list Android devices, or iOS devices (on a Mac)\n" +
+            "  qaplay version                       the version of this runner (the Unity package installs the runner of its own version)\n" +
             "  qaplay token [new]                   the token a game shows when it connects to the runner (--connect-from game): is there one,\n" +
             "                                       or make a new one (kept in the user folder, never in the settings file; CI: QAPLAY_TOKEN)\n" +
             "  qaplay bugs ...                      bug reports: pull, report, list, show, set, delete, promote, verify (run: qaplay bugs)\n" +
@@ -84,6 +85,17 @@ namespace Qaplay.Runner
             "a C# exception, a crash or a freeze fails the rule and is never rerun\n" +
             "exit code 2 = bad usage or the game could not be reached";
 
+        /// <summary>이 러너의 버전(qaplay.csproj의 Version). Unity 패키지의 버전과 같은 것이 함께 배포된다.</summary>
+        internal static string Version
+        {
+            get
+            {
+                // "0.1.0+커밋" 모양으로 들어 있다. 버전만 쓴다
+                string full = System.Reflection.CustomAttributeExtensions.GetCustomAttribute<System.Reflection.AssemblyInformationalVersionAttribute>(typeof(Program).Assembly)?.InformationalVersion ?? "0.0.0";
+                return full.Split('+')[0];
+            }
+        }
+
         // --json의 결과가 나가는 곳. Console.Out은 --json일 때 표준 오류로 바뀐다
         static TextWriter s_Stdout;
 
@@ -98,6 +110,11 @@ namespace Qaplay.Runner
                 var args = new Args(argv);
                 // 자체 검사는 실행한 폴더의 설정에 흔들리지 않는다
                 if (args.Command == "selftest") return SelfTest.Run();
+                if (args.Command == "version")
+                {
+                    Console.WriteLine(Version);
+                    return 0;
+                }
 
                 // 조립 지점: 프로젝트 설정, 설치된 모듈, 쓸 수 있는 시트의 종류를 여기서 한 번 만들어 필요한 명령에 넘긴다
                 ProjectSettings settings = ProjectSettings.Load(args);
