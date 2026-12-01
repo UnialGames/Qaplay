@@ -117,6 +117,7 @@ namespace Qaplay.Runner
                             UiNode node;
                             try { node = UiFinder.FindOne(Screen(), Selector((Dictionary<string, object>)args["selector"])).node; }
                             catch (QaplayException e) { Fail(e.code); break; } // 지금 화면에 없는 요소
+                            if (m_Boom == "no-input") { Fail("no_input"); break; } // 탭이 게임에 전달되지 않는 프로젝트
                             // 팝업이 떠 있으면 뒤의 것은 가려져 눌리지 않는다
                             if (m_Popup && node.name != "BoomButton" && node.name != "CloseButton") { Fail("not_tappable"); break; }
                             tapped.Add(node.name);
@@ -297,6 +298,15 @@ namespace Qaplay.Runner
                 said = new StringWriter();
                 Explore(said, "explore", "--port", blank.port.ToString(), "--seed", seed, "--out", Path.Combine(folder, "blank"), "--bugs", "off");
                 Check(said.ToString().Contains("strategy guided"), "guided is the default");
+
+                // ---- 탭이 게임에 전달되지 않는 프로젝트(no_input): 가려진 요소처럼 넘기지 않고 바로 멈춘다 ----
+                var deaf = new FakeShop("no-input", true);
+                try
+                {
+                    Explore(new StringWriter(), "explore", "--port", deaf.port.ToString(), "--seed", seed, "--out", Path.Combine(folder, "deaf"), "--bugs", "off");
+                    Check(false, "exploring a game that taps cannot reach is refused");
+                }
+                catch (UsageException e) { Check(e.Message == "no_input" && deaf.asked.Count == 1, "at the first tap, with what the game said: " + e.Message + " after " + deaf.asked.Count); }
 
                 foreach (string[] bad in new[] { new[] { "explore", "--strategy", "clever" }, new[] { "explore", "--steps", "0" }, new[] { "explore", "--depth", "0" } })
                 {

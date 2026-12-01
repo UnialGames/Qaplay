@@ -146,6 +146,7 @@ namespace Qaplay.Agent
                     int intervalMs = Int(args, "intervalMs") ?? 0;
                     if (count < 1 || count > MaxTapCount) throw Bad("count must be 1 to " + MaxTapCount);
                     if (intervalMs < 0 || intervalMs > MaxTapIntervalMs) throw Bad("intervalMs must be 0 to " + MaxTapIntervalMs);
+                    NeedInput();
 
                     Vector2[] points = null;
                     IEnumerator find = m_Ui.WaitForPoints(new[] { Selector(args) }, Int(args, "timeoutMs") ?? 0, p => points = p);
@@ -164,6 +165,7 @@ namespace Qaplay.Agent
                         throw Bad("selectors must be an array of 2 to " + TouchInjector.MaxPoints + " selectors");
                     List<UiSelector> selectors = list.ConvertAll(
                         s => ToSelector(s as Dictionary<string, object> ?? throw Bad("selectors must be objects")));
+                    NeedInput();
 
                     Vector2[] points = null;
                     IEnumerator find = m_Ui.WaitForPoints(selectors, Int(args, "timeoutMs") ?? 0, p => points = p);
@@ -326,6 +328,12 @@ namespace Qaplay.Agent
             result["bugReport"] = BugTrigger.Current.Describe(); // 테스터가 제보하는 방법(설정의 bugReport). QA 빌드에 설정이 들어갔는지 여기서 보인다
             result["heartbeatMs"] = HeartbeatMs;
             result["commands"] = Commands;
+        }
+
+        // 넣은 터치가 게임에 전달되지 않는 프로젝트면 누르지 않고 알린다. 넣고 "눌렀다"고 답하면 눌리지 않은 규칙이 통과한다
+        static void NeedInput()
+        {
+            if (!TouchInjector.Ready) throw new QaplayException("no_input", TouchInjector.NotReady);
         }
 
         static UiSelector Selector(Dictionary<string, object> args)

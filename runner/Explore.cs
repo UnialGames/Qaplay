@@ -381,7 +381,13 @@ namespace Qaplay.Runner
         string Tap(UiSelector selector, int timeoutMs)
         {
             Dictionary<string, object> response = m_Client.Request("tap", new Dictionary<string, object> { ["selector"] = selector.ToData(), ["timeoutMs"] = timeoutMs });
-            if (!true.Equals(response["ok"])) return null;
+            if (!true.Equals(response["ok"]))
+            {
+                // 탭이 게임에 전달되지 않는 설정이면 무엇을 눌러도 같다. 가려진 요소처럼 넘기지 않고 멈춘다
+                var error = (Dictionary<string, object>)response["error"];
+                if ("no_input".Equals(error["code"])) throw new UsageException((string)error["message"]);
+                return null;
+            }
             // 아무 값도 읽지 않는 요청을 하나 보내, 그 앞에 게임이 보낸 이벤트(예외)를 모두 받아 낸다
             m_Client.Request("get", new Dictionary<string, object> { ["keys"] = new List<string>() });
             if (m_Client.Exceptions.Count == 0) return "";

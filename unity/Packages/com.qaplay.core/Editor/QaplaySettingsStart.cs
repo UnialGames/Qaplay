@@ -79,6 +79,40 @@ namespace Qaplay.Editor
             }
         }
 
+        // qaplay의 탭은 Input System으로 들어간다. 프로젝트가 그것을 읽지 않으면 넣어도 아무 일도 일어나지 않는다
+        static void DrawInputRow()
+        {
+            string title = L("Input", "입력");
+            if (!QaplayInput.Compiled)
+            {
+                if (QaplayInput.TurnedOn)
+                    Row(Mark.Todo, title, L("The new Input System is turned on, but the editor has to restart before it works.", "새 입력(Input System)을 켰습니다. 에디터를 다시 시작해야 적용됩니다."),
+                        QaplayInput.Restart, L("Restart", "다시 시작"));
+                else
+                    Row(Mark.Todo, title,
+                        L("The new Input System is off in this project, so qaplay's taps cannot reach the game. Turn on sets Active Input Handling to Both "
+                          + "(the old input keeps working) and restarts the editor.",
+                            "이 프로젝트는 새 입력(Input System)이 꺼져 있어 qaplay의 탭이 게임에 전달되지 않습니다. \"켜기\"는 Active Input Handling을 Both로 바꾸고"
+                            + "(옛 입력도 그대로 됩니다) 에디터를 다시 시작합니다."),
+                        () =>
+                        {
+                            QaplayInput.TurnOn();
+                            QaplayInput.Restart();
+                        }, L("Turn on", "켜기"));
+                return;
+            }
+            List<UnityEngine.EventSystems.EventSystem> old = QaplayInput.OldEventSystems();
+            if (old.Count > 0)
+                Row(Mark.Todo, title,
+                    L("The EventSystem in the open scene (", "열린 씬의 EventSystem(") + old[0].name
+                    + L(") has an input module that does not read the new Input System, so taps cannot reach uGUI. Replace swaps it for InputSystemUIInputModule (save the scene after).",
+                        ")이 새 입력을 읽지 않는 입력 모듈을 씁니다. 탭이 uGUI에 전달되지 않습니다. \"바꾸기\"는 InputSystemUIInputModule로 바꿉니다(바꾼 뒤 씬을 저장하세요)."),
+                    () => QaplayInput.Replace(old), L("Replace", "바꾸기"));
+            else
+                Row(Mark.Done, title, L("The new Input System is on: taps reach the game. Other scenes are checked when they are open.",
+                    "새 입력(Input System)이 켜져 있습니다: 탭이 게임에 전달됩니다. 다른 씬은 열었을 때 확인합니다."), null);
+        }
+
         void DrawStart()
         {
             EditorGUILayout.HelpBox(L("qaplay tests this game the way a person does: rules tap the screen and check what happens, and the runner (qaplay) reports the results. "
@@ -110,6 +144,9 @@ namespace Qaplay.Editor
                     L("Not installed. Install downloads the runner of this version (", "설치되어 있지 않습니다. \"설치\"를 누르면 이 버전(") + QaplayRunnerInstall.Version
                     + L(", about 40 MB) and unpacks it into your user folder. Nothing else needs to be installed.", ", 약 40 MB)의 러너를 받아 사용자 폴더에 풉니다. 따로 설치할 것은 없습니다."),
                     InstallRunner, L("Install", "설치"));
+
+            // 0. 입력: 탭이 게임에 전달되는 설정인지
+            DrawInputRow();
 
             // 1. 게임과 실행
             Dictionary<string, object> target = Part(m_Settings, "target");

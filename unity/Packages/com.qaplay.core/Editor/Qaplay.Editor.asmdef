@@ -5,7 +5,8 @@
         "Qaplay.Core",
         "Qaplay.UGUI",
         "Qaplay.Agent",
-        "Unity.InputSystem"
+        "Unity.InputSystem",
+        "UnityEngine.UI"
     ],
     "includePlatforms": [
         "Editor"

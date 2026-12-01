@@ -19,6 +19,20 @@ namespace Qaplay.Injection
         public const int MaxPoints = 10;
 
         /// <summary>
+        /// 넣은 터치가 게임에 전달되는 프로젝트인지. 새 입력(Input System)이 꺼진 프로젝트(Active Input Handling이 옛 Input Manager뿐)에서는
+        /// 가상 터치스크린에 넣은 것을 게임이 읽지 않는다: 넣기는 되는데 아무 일도 일어나지 않는다. 그 까닭을 NotReady로 알린다.
+        /// </summary>
+#if ENABLE_INPUT_SYSTEM
+        public const bool Ready = true;
+#else
+        public const bool Ready = false;
+#endif
+
+        public const string NotReady =
+            "the new Input System is turned off in this project, so taps cannot reach the game: set Project Settings > Player > Active Input Handling "
+            + "to Both or Input System Package (New) and restart the editor (Project Settings > qaplay has a button for it), then build again";
+
+        /// <summary>
         /// 화면의 한 점을 눌렀다 뗀다. 좌표는 정규화(왼쪽 위 원점).
         /// 네 프레임이 걸린다: 마우스와 펜을 막고 한 프레임, 누름, 뗌, 그리고 터치 기록이 지워지는 프레임.
         /// 그동안 마우스와 펜의 입력은 버려진다.

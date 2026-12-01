@@ -3,6 +3,7 @@ using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.EventSystems;
+using UnityEngine.InputSystem.UI;
 
 namespace Qaplay.UGUI
 {
@@ -22,9 +23,14 @@ namespace Qaplay.UGUI
         /// </summary>
         public static void CheckHit(UiDump dump, UiNode node, Vector2 point)
         {
+            // uGUI는 EventSystem의 입력 모듈이 입력을 읽어 요소에 전한다. 그것이 없거나 새 입력을 읽지 않는 모듈이면
+            // 넣은 터치가 요소에 닿지 않는다(넣기는 된다). 누르지 않고 알린다
             EventSystem eventSystem = EventSystem.current;
             if (eventSystem == null)
-                throw new QaplayException("internal", "no EventSystem in the scene");
+                throw new QaplayException("no_input", "there is no EventSystem in the scene, so taps cannot reach uGUI: add one (GameObject > UI > Event System)");
+            if (eventSystem.GetComponent<InputSystemUIInputModule>() == null)
+                throw new QaplayException("no_input", "the EventSystem \"" + eventSystem.name + "\" has no InputSystemUIInputModule, so taps cannot reach uGUI: "
+                                                      + "replace its input module (StandaloneInputModule reads the old Input Manager only; its inspector has a button to replace it)");
             var target = node.handle as GameObject;
             if (target == null)
                 throw new QaplayException("not_found", node.name + " no longer exists");

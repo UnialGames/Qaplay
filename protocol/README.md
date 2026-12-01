@@ -108,6 +108,7 @@
 | `not_found` | 셀렉터에 걸리는 요소가 없음 | |
 | `ambiguous` | 하나여야 하는 셀렉터에 여러 요소가 걸림 | `{"count":3,"matches":[...]}` 요소 최대 10개 |
 | `not_tappable` | 요소는 있으나 누를 수 없음 | `{"reason":"..."}` (`tap` 참고) |
+| `no_input` | 넣은 터치가 게임에 전달되지 않는 프로젝트나 씬이다(`tap` 참고). 요소가 아니라 설정의 문제라 기다려도 달라지지 않는다 | |
 | `timeout` | `wait`가 제한 시간 안에 조건을 만족하지 못함 | `{"count":0}` 마지막에 걸린 요소 수 |
 | `unknown_key` | 등록되지 않은 게임 값 | `{"keys":["..."]}` 없는 키 |
 | `no_reset` | 게임이 처음 상태로 되돌리는 방법을 하나도 등록하지 않았다(`reset`) | |
@@ -326,7 +327,15 @@ uGUI와 UI Toolkit 어댑터가 같은 형식으로 출력한다. 활성 상태�
 - 제한: 중심점 한 곳만 검사한다. 중심은 가려졌지만 가장자리는 보이는 요소도 `occluded`가 된다. 스크롤 영역에 일부만 걸쳐 중심이 잘린 아이템도 마찬가지다.
 - `rect`는 마스크에 잘리기 전의 전체 영역이다. 일부만 보이는 요소의 중심점은 보이지 않는 부분에 있을 수 있다.
 
-오류: `not_found`, `ambiguous`, `not_tappable`, `bad_request`(`count`나 `intervalMs`가 범위 밖)
+`no_input`: 터치를 넣어도 게임이 받지 못하는 경우다. 넣고 "눌렀다"고 답하면 눌리지 않은 규칙이 통과하므로, 누르지 않고 이 오류로 답한다. `message`에 까닭과 고치는 방법이 있다.
+
+| 경우 | 고치는 방법 |
+|---|---|
+| 프로젝트의 새 입력(Input System)이 꺼져 있다(Active Input Handling이 옛 Input Manager뿐) | Both나 Input System Package로 바꾸고 에디터를 다시 시작한다. 빌드는 다시 만든다 |
+| uGUI 요소인데 씬에 EventSystem이 없다 | EventSystem을 더한다 |
+| uGUI 요소인데 EventSystem에 `InputSystemUIInputModule`이 없다(`StandaloneInputModule` 등) | 입력 모듈을 바꾼다 |
+
+오류: `not_found`, `ambiguous`, `not_tappable`, `no_input`, `bad_request`(`count`나 `intervalMs`가 범위 밖)
 
 ### tapTogether
 

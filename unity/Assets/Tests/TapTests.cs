@@ -48,6 +48,38 @@ public class TapTests
         Assert.AreEqual("occluded", ReasonOf(dump, "CoveredButton"));
     }
 
+    // 넣은 터치가 uGUI에 전달되지 않는 씬에서는 누르지 않고 까닭을 알린다(no_input).
+    // 넣고 "눌렀다"고 답하면 눌리지 않은 규칙이 통과한다: 새 프로젝트에 설치해 보다가 그렇게 통과하는 것을 봤다
+    [UnityTest]
+    public IEnumerator Tap_WhenTheSceneCannotTakeTaps_IsRefusedWithWhy()
+    {
+        SampleShop.Build();
+        yield return null;
+        var eventSystem = UnityEngine.EventSystems.EventSystem.current;
+        var selector = new UiSelector { id = "shop.buy" };
+        Assert.DoesNotThrow(() => UguiTap.PointOf(UguiDumper.Dump(), selector));
+
+        // 옛 입력 모듈: 옛 Input Manager만 읽어서 가상 터치를 받지 못한다
+        Object.DestroyImmediate(eventSystem.GetComponent<UnityEngine.InputSystem.UI.InputSystemUIInputModule>());
+        eventSystem.gameObject.AddComponent<UnityEngine.EventSystems.StandaloneInputModule>();
+        QaplayException e = Assert.Throws<QaplayException>(() => UguiTap.PointOf(UguiDumper.Dump(), selector));
+        Assert.AreEqual("no_input", e.code);
+        StringAssert.Contains("has no InputSystemUIInputModule", e.Message);
+
+        // EventSystem이 아예 없다
+        Object.DestroyImmediate(eventSystem.gameObject);
+        e = Assert.Throws<QaplayException>(() => UguiTap.PointOf(UguiDumper.Dump(), selector));
+        Assert.AreEqual("no_input", e.code);
+        StringAssert.Contains("no EventSystem in the scene", e.Message);
+
+        // 기다려도 달라지지 않는 문제라, 제한 시간을 줘도 바로 알린다
+        float started = Time.realtimeSinceStartup;
+        IEnumerator wait = UguiTap.WaitForPoints(new[] { selector }, 5000, _ => { });
+        e = Assert.Throws<QaplayException>(() => wait.MoveNext());
+        Assert.AreEqual("no_input", e.code);
+        Assert.Less(Time.realtimeSinceStartup - started, 1f);
+    }
+
     // 에디터에서 테스트를 돌리는 동안 사람이 마우스를 움직여도 탭은 전달되어야 한다.
     // UI 입력 모듈은 마우스와 터치가 같은 프레임에 들어오면 한쪽 포인터를 버리기 때문에 따로 확인한다.
     [UnityTest]
