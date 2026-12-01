@@ -877,7 +877,7 @@ iOS(조각 5, 2026-11-29. 상세는 [iOS 기기에서 돌리기](ios.md))
 1. 러너 배포: GitHub 릴리스에 OS별 러너를 올리고, 설정 화면의 버튼 하나로 받아서 푼다 (끝남, 아래. 실제 릴리스는 아직)
 2. 가짜 통과 막기: 입력 설정이 맞지 않으면 탭이 실패로 나오게 하고, 설정 화면에서 한 번 눌러 고치게 한다 (끝남, 아래)
 3. 패키지 다듬기: 샘플을 패키지의 Samples로, 설치 안내, 메타 파일 경고 (끝남, 아래)
-4. 첫 릴리스: 태그를 올려 워크플로를 실제로 돌리고, 새 프로젝트에서 GitHub 주소로 처음부터 끝까지 확인한다
+4. 첫 릴리스: 태그를 올려 워크플로를 실제로 돌리고, 새 프로젝트에서 GitHub 주소로 처음부터 끝까지 확인한다 (끝남, 아래)
 
 러너 배포(조각 1, 2026-12-01. 쓰는 법은 [설치와 배포](install.md))
 
@@ -956,6 +956,24 @@ iOS(조각 5, 2026-11-29. 상세는 [iOS 기기에서 돌리기](ios.md))
 - Unity 모듈을 하나도 적지 않은 프로젝트(패키지 하나만 적은 `manifest.json`): 컴파일됐다. 패키지의 의존으로 모듈 다섯이 함께 들어왔다
 - Unity 6000.6.7f1(설치돼 있는 가장 새 에디터)의 빈 프로젝트: 컴파일됐고(없어질 API를 쓴다는 경고 20줄: `FindObjectsSortMode`), 입력 켜기와 탭의 세 경우가 6000.3과 같게 나왔다
 - 미실측: 시작하기의 "샘플" 줄이 그려진 모습과 "지우기", Package Manager 창에서 가져오기, Unity 6000.3보다 낮은 버전(패키지가 6000.3 이상만 받는다. 6000.0이 설치돼 있지만 돌려 보지 않았다)
+
+첫 릴리스(조각 4, 2026-12-02)
+
+- 사용자의 승인으로 main에 병합해 푸시하고 `v0.1.0` 태그를 올렸다. 릴리스: https://github.com/UnialGames/Qaplay/releases/tag/v0.1.0
+- 워크플로의 첫 실행: 다섯 작업 가운데 넷이 성공했다(릴리스 만들기 4초, Windows 1분 10초, Linux 42초, Mac arm64 43초). Intel Mac용 하나는 `The job was not acquired by Runner of type hosted even after multiple attempts`로 실패했다. GitHub가 15분 동안 Mac 러너를 배정하지 못한 것이고 스크립트의 문제가 아니었다. 그 작업만 다시 돌리니 47초에 끝났다
+- 올라간 것: `qaplay-runner-win-x64.zip`(38.6 MB), `linux-x64`(38.7 MB), `osx-arm64`(35.5 MB), `osx-x64`와 각각의 `.sha256`
+- 워크플로가 알린 것: 쓰는 액션(`actions/checkout@v4`, `setup-dotnet@v4`, `setup-python@v5`)이 Node.js 20용이라 24로 돌렸다는 경고. 지금은 된다. 새 판으로 올리는 것은 미뤘다
+
+검증(조각 4, 실제 릴리스로 처음부터 끝까지. Windows, Unity 6000.3.29f1)
+
+- 빈 프로젝트를 만들어 `https://github.com/UnialGames/Qaplay.git?path=unity/Packages/com.qaplay.core#v0.1.0`으로 설치했다. 컴파일됐다
+- 설치 버튼의 함수(받는 곳을 바꾸지 않고): `Downloading the runner 0.1.0 (win-x64): 27 of 36 MB` 뒤 `installed in 6.4 s`. 그 뒤 에디터가 러너를 찾았고, 그 러너가 버전 `0.1.0`과 모듈 셋을 알렸다
+- 입력 켜기의 함수: `activeInputHandler` 0에서 2
+- 샘플 가져오기의 함수: `Assets/Samples/qaplay Core/0.1.0/Sample shop`
+- 받은 러너로 샘플의 규칙: `Rules`는 `5 rule(s): 5 passed, 0 flaky, 0 failed`, `BuggyRules`는 `8 rule(s): 0 passed, 0 flaky, 8 failed`
+- 미실측: Mac과 Linux에서 받은 묶음이 실행되는지(올라가기만 했다), 사람이 화면에서 버튼을 누르는 것(버튼이 부르는 함수를 배치 모드에서 불렀다), .NET이 없는 PC, 이 PC가 아닌 다른 PC에서의 설치
+
+12단계의 조각 넷이 끝났다. 처음에 본 두 가지(러너가 함께 오지 않음, 눌리지 않았는데 통과)는 새 프로젝트에서 다시 확인했을 때 사라졌다.
 
 ### 11단계 뒤에 고친 것
 

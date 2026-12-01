@@ -1,6 +1,6 @@
 # 태그(v0.1.0)를 올리면 그 버전의 러너를 OS마다 만들어 GitHub 릴리스에 올린다.
 # Unity의 "러너 설치" 버튼이 여기서 받는다: releases/download/v<버전>/qaplay-runner-<rid>.zip 과 .sha256
-# 2026-12-01: 작성만 했다. 실제 태그로는 아직 돌려 보지 않았다(docs/install.md)
+# 2026-12-02: v0.1.0으로 처음 돌렸다. Mac 러너가 배정되지 않아 작업 하나가 실패하면 그 작업만 다시 돌린다(docs/install.md 3절)
 name: release
 
 on:
