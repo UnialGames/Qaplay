@@ -1,0 +1,9 @@
+{
+    "name": "Qaplay.Sample",
+    "references": [
+        "Qaplay.Api",
+        "Unity.TextMeshPro",
+        "UnityEngine.UI",
+        "Unity.InputSystem"
+    ]
+}

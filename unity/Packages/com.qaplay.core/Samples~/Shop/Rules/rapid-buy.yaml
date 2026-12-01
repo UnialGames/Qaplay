@@ -1,0 +1,8 @@
+# 구매 버튼을 연타해도 누른 만큼만 처리된다: 5번 누르면 골드가 정확히 500 준다
+tc: TC-013
+name: 구매 연타
+---
+# 앞 규칙이 바꿔 놓은 상태에 기대지 않게 처음 상태에서 시작한다
+- reset: all
+- tapOn: { id: shop.buy, repeat: 5 }
+- assertValue: { gold: 700 }

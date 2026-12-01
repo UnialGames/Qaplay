@@ -113,6 +113,30 @@ namespace Qaplay.Editor
                     "새 입력(Input System)이 켜져 있습니다: 탭이 게임에 전달됩니다. 다른 씬은 열었을 때 확인합니다."), null);
         }
 
+        static void DrawSampleRow()
+        {
+            if (!QaplaySample.Available) return;
+            string title = L("Sample (optional)", "샘플 (선택)");
+            string imported = QaplaySample.Imported;
+            // 가져오지 않았는데 샘플의 코드가 이미 프로젝트에 있다(qaplay 저장소 안의 프로젝트): 또 가져오면 같은 코드가 두 벌이 된다
+            if (imported == null && UnityEditor.Compilation.CompilationPipeline.GetAssemblyDefinitionFilePathFromAssemblyName("Qaplay.Sample") != null) return;
+            if (imported == null)
+                Row(Mark.Optional, title,
+                    L("Try qaplay on a small shop screen before your own game: Import copies it into Assets/Samples. Then press Play and run its rules.",
+                        "자기 게임에 붙이기 전에 작은 상점 화면으로 먼저 해 볼 수 있습니다. \"가져오기\"는 Assets/Samples에 복사합니다. 그다음 Play를 누르고 그 안의 규칙을 돌립니다."),
+                    () => QaplaySample.Import(), L("Import", "가져오기"));
+            else
+                Row(Mark.Optional, title,
+                    L("Imported: ", "가져옴: ") + imported + L(". Press Play (the shop shows on every Play) and run: qaplay run \"", ". Play를 누르고(누를 때마다 상점이 뜹니다) 돌립니다: qaplay run \"")
+                    + imported + L("/Rules\". Remove it when you are done.", "/Rules\". 다 해 봤으면 지웁니다."),
+                    () =>
+                    {
+                        if (EditorUtility.DisplayDialog("qaplay", L("Remove the sample? What you changed in it is removed too:\n", "샘플을 지울까요? 그 안에서 고친 것도 함께 지워집니다:\n") + imported,
+                                L("Remove", "지우기"), L("Cancel", "취소")))
+                            QaplaySample.Remove();
+                    }, L("Remove", "지우기"));
+        }
+
         void DrawStart()
         {
             EditorGUILayout.HelpBox(L("qaplay tests this game the way a person does: rules tap the screen and check what happens, and the runner (qaplay) reports the results. "
@@ -147,6 +171,8 @@ namespace Qaplay.Editor
 
             // 0. 입력: 탭이 게임에 전달되는 설정인지
             DrawInputRow();
+            // 0. 샘플: 자기 게임에 붙이기 전에 먼저 해 볼 수 있는 화면
+            DrawSampleRow();
 
             // 1. 게임과 실행
             Dictionary<string, object> target = Part(m_Settings, "target");

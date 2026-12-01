@@ -236,11 +236,24 @@ public static class SampleShop
             Label("EventTitle", ev, "이벤트", 0.3f, 0.02f, 0.4f, 0.25f);
             // 글자 크기는 칸의 높이에 맞춘다(화면 높이의 2.7%). 어느 화면 크기에서나 한 줄은 들어가고 가로로만 모자란다
             float lineSize = Screen.height * 0.027f;
-            TMP_Text banner = TmpLabel("Banner", ev, "LIMITED TIME SUPER SALE - EVERYTHING MUST GO TODAY", 0.05f, 0.35f, 0.25f, 0.25f);
-            banner.enableAutoSizing = false;
-            banner.fontSize = lineSize;
-            banner.textWrappingMode = TextWrappingModes.NoWrap;
-            banner.overflowMode = TextOverflowModes.Ellipsis;
+            const string sale = "LIMITED TIME SUPER SALE - EVERYTHING MUST GO TODAY";
+            if (TmpReady)
+            {
+                var banner = (TMP_Text)TmpLabel("Banner", ev, sale, 0.05f, 0.35f, 0.25f, 0.25f);
+                banner.enableAutoSizing = false;
+                banner.fontSize = lineSize;
+                banner.textWrappingMode = TextWrappingModes.NoWrap;
+                banner.overflowMode = TextOverflowModes.Ellipsis;
+            }
+            else
+            {
+                // TextMesh Pro의 기본 자료를 가져오지 않은 프로젝트(샘플을 막 가져온 새 프로젝트): 같은 잘림을 옛 Text로 낸다
+                Text banner = Label("Banner", ev, sale, 0.05f, 0.35f, 0.25f, 0.25f);
+                banner.resizeTextForBestFit = false;
+                banner.fontSize = Mathf.RoundToInt(lineSize);
+                banner.horizontalOverflow = HorizontalWrapMode.Wrap;
+                banner.verticalOverflow = VerticalWrapMode.Truncate;
+            }
             Text notice = Label("Notice", ev, "오늘 하루만 전설의 검과 방패와 투구를 모두 90% 할인합니다", 0.05f, 0.68f, 0.25f, 0.25f);
             notice.resizeTextForBestFit = false;
             notice.fontSize = Mathf.RoundToInt(lineSize);
@@ -319,9 +332,15 @@ public static class SampleShop
         return label;
     }
 
+    // TextMesh Pro의 기본 자료(Window > TextMeshPro > Import TMP Essential Resources)가 프로젝트에 있는지
+    static bool TmpReady => Resources.Load<TMP_Settings>("TMP Settings") != null;
+
     // 글자는 영문만 쓴다. TextMesh Pro 기본 글꼴에는 한글이 없다
-    static TMP_Text TmpLabel(string name, Transform parent, string text, float x, float y, float w, float h)
+    // TextMesh Pro의 글자. 그 기본 자료가 없는 프로젝트에서는 같은 글자를 옛 Text로 낸다:
+    // TextMesh Pro로 만들면 글자가 그려지지 않고, 에디터가 자료를 가져오라는 창을 띄운다
+    static Graphic TmpLabel(string name, Transform parent, string text, float x, float y, float w, float h)
     {
+        if (!TmpReady) return Label(name, parent, text, x, y, w, h);
         Transform t = New(name, parent, typeof(TextMeshProUGUI));
         Place(t, x, y, w, h);
         var label = t.GetComponent<TMP_Text>();

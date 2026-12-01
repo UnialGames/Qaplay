@@ -2,15 +2,29 @@
   "name": "com.qaplay.core",
   "version": "0.1.0",
   "displayName": "qaplay Core",
-  "description": "qaplay 에이전트. 러너의 명령(요소 조회, 가상 터치, 대기)을 게임 안에서 수행한다.",
+  "description": "qaplay: automated QA for Unity games. The agent in the game does what the runner asks (find elements, tap them with virtual touches, wait, measure), and the settings are in Project Settings > qaplay. The runner is installed from there with one button.",
   "unity": "6000.3",
   "license": "MIT",
+  "keywords": ["qa", "test", "automation", "ui"],
+  "documentationUrl": "https://github.com/UnialGames/Qaplay/blob/main/docs/install.md",
   "author": {
     "name": "UnialGames",
     "url": "https://github.com/UnialGames/Qaplay"
   },
   "dependencies": {
     "com.unity.inputsystem": "1.14.2",
-    "com.unity.ugui": "2.0.0"
-  }
+    "com.unity.ugui": "2.0.0",
+    "com.unity.modules.imageconversion": "1.0.0",
+    "com.unity.modules.imgui": "1.0.0",
+    "com.unity.modules.screencapture": "1.0.0",
+    "com.unity.modules.ui": "1.0.0",
+    "com.unity.modules.uielements": "1.0.0"
+  },
+  "samples": [
+    {
+      "displayName": "Sample shop",
+      "description": "A small shop screen made in code, with rules that pass and rules that catch the bugs planted in it. Press Play and run the rules. While it is in the project it shows on every Play: remove it when you are done.",
+      "path": "Samples~/Shop"
+    }
+  ]
 }
