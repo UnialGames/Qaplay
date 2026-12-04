@@ -170,18 +170,16 @@ namespace Qaplay.Runner
             public string First => FirstLine(evidence);
         }
 
-        readonly Args m_Args;
         readonly int m_Steps, m_Depth, m_Seed, m_Replays;
         readonly IExploreStrategy m_Strategy;
         readonly string m_Folder;
         readonly BugStore m_Bugs;
-        readonly GameTarget m_Target;
+        readonly GameSession m_Session;
         readonly List<Finding> m_Findings = new List<Finding>();
         // 문제를 낸 요소는 다시 누르지 않는다: 같은 것만 되풀이해 찾지 않고 다른 문제를 찾으러 간다
         readonly HashSet<string> m_Avoid = new HashSet<string>();
         // 설정의 explore.avoid: 절대 누르지 않을 요소들(결제, 로그아웃 등). 걸린 요소의 안쪽도 누르지 않는다
         readonly List<UiSelector> m_Never = new List<UiSelector>();
-        AgentClient m_Client;
         Dictionary<string, object> m_Hello;
         // 찾는 것이 따로 있을 때(qaplay bugs explore): 종류와 무슨 일인지를 받아 그것인지 답한다. 찾으면 m_Hit에 두고 멈춘다
         readonly Func<string, string, bool> m_Wanted;
@@ -191,9 +189,19 @@ namespace Qaplay.Runner
         int m_Begun, m_Taken;
         string m_Stopped;
 
-        Explore(Args args, ProjectSettings settings, Func<string, string, bool> wanted)
+        IAgentChannel Client => m_Session.Client;
+
+        /// <param name="session">게임과의 세션. 탐색이 띄우고 끝낸다.</param>
+        /// <param name="strategy">다음에 누를 것을 고르는 방법. seed는 게임에도 알린다(같은 시드로 다시 돌리면 같은 것을 누른다).</param>
+        /// <param name="bugs">재현된 것을 올릴 곳. 없으면 올리지 않는다.</param>
+        /// <param name="wanted">찾는 것이 따로 있을 때(qaplay bugs explore). 없으면 null.</param>
+        internal Explore(Args args, ProjectSettings settings, GameSession session, IExploreStrategy strategy, int seed, BugStore bugs, Func<string, string, bool> wanted)
         {
             m_Wanted = wanted;
+            m_Session = session;
+            m_Strategy = strategy;
+            m_Seed = seed;
+            m_Bugs = bugs;
             if (settings.Explore?.GetValueOrDefault("avoid") is List<object> never)
                 foreach (object entry in never)
                 {
@@ -204,22 +212,25 @@ namespace Qaplay.Runner
                         type = map.GetValueOrDefault("type") as string, text = map.GetValueOrDefault("text") as string,
                     });
                 }
-            m_Args = args;
             m_Steps = args.Int("steps", SettingsSchema.Explore["steps"].Default);
             m_Depth = args.Int("depth", SettingsSchema.Explore["depth"].Default);
             m_Replays = args.Int("replays", SettingsSchema.Explore["replays"].Default);
             if (m_Steps < 1 || m_Depth < 1) throw new UsageException("--steps and --depth must be 1 or greater");
-            // 시드를 주지 않으면 하나 정하고 알린다: 같은 시드로 다시 돌리면 같은 것을 누른다
-            m_Seed = args.Given("seed") ? args.Int("seed", 0) : Environment.TickCount & 0xffff;
-            m_Strategy = ExploreStrategies.From(args.Get("strategy", SettingsSchema.ExploreStrategies[0]), m_Seed);
             m_Folder = Path.GetFullPath(args.Get("out", DefaultFolder));
-            m_Bugs = BugStore.ForAutoReports(args);
-            m_Target = GameTarget.From(args, GameLink.From(args), () => Program.Connect(args, m_Target, true));
+        }
+
+        // 조립: 명령의 값에서 시드, 고르는 방법, 세션, 버그 저장소를 만든다
+        static Explore Assemble(Args args, ProjectSettings settings, Func<string, string, bool> wanted)
+        {
+            // 시드를 주지 않으면 하나 정하고 알린다: 같은 시드로 다시 돌리면 같은 것을 누른다
+            int seed = args.Given("seed") ? args.Int("seed", 0) : Environment.TickCount & 0xffff;
+            IExploreStrategy strategy = ExploreStrategies.From(args.Get("strategy", SettingsSchema.ExploreStrategies[0]), seed);
+            return new Explore(args, settings, GameSession.From(args), strategy, seed, BugStore.ForAutoReports(args), wanted);
         }
 
         public static int Run(Args args, ProjectSettings settings, IssueTrackers trackers)
         {
-            var explore = new Explore(args, settings, null);
+            Explore explore = Assemble(args, settings, null);
             explore.Walk();
             // 이번에 올린 버그를 이슈 관리 도구에도 보낸다. 보내지 못해도 탐색 결과는 그대로다
             if (explore.m_Bugs != null && settings.Issues != null && explore.m_Findings.Exists(f => f.bug != null)) BugCommands.Sync(explore.m_Bugs, settings, trackers);
@@ -242,21 +253,21 @@ namespace Qaplay.Runner
         /// </summary>
         internal static Hit Look(Args args, ProjectSettings settings, Func<string, string, bool> wanted)
         {
-            var explore = new Explore(args, settings, wanted);
+            Explore explore = Assemble(args, settings, wanted);
             explore.Walk();
             explore.Report(args);
             Finding hit = explore.m_Hit;
             return hit == null ? null : new Hit { kind = hit.kind, evidence = hit.evidence, file = hit.file, log = hit.log, reproduced = hit.reproduced, steps = hit.taps.Count };
         }
 
-        void Report(Args args)
+        internal void Report(Args args)
         {
             if (m_Stopped != null) Console.WriteLine("stopped: " + m_Stopped);
             int reproduced = m_Findings.FindAll(f => f.reproduced == true).Count;
             Console.WriteLine("explored " + m_Taken + " tap(s): " + m_Findings.Count + " finding(s)"
                               + (m_Findings.Count == 0 ? "" : " (" + reproduced + " reproduced) in " + m_Folder));
             if (args.Json)
-                Program.PrintJson(new Dictionary<string, object>
+                JsonOut.Print(new Dictionary<string, object>
                 {
                     ["taps"] = m_Taken, ["seed"] = m_Seed, ["strategy"] = m_Strategy.Name, ["stopped"] = m_Stopped,
                     ["findings"] = m_Findings.ConvertAll(f => (object)new Dictionary<string, object>
@@ -268,12 +279,12 @@ namespace Qaplay.Runner
         }
 
         // 누르며 돌아다닌다. 누른 횟수(눌리지 않은 시도 포함)는 m_Taken에 센다
-        void Walk()
+        internal void Walk()
         {
             Console.WriteLine("exploring: up to " + m_Steps + " tap(s), seed " + m_Seed + ", strategy " + m_Strategy.Name);
             try
             {
-                m_Target.Launch();
+                m_Session.Launch();
                 m_Fresh = true;
                 while (m_Taken < m_Steps && m_Stopped == null)
                 {
@@ -330,8 +341,7 @@ namespace Qaplay.Runner
             }
             finally
             {
-                m_Client?.Dispose();
-                m_Target.Stop(null, false);
+                m_Session.Stop();
             }
         }
 
@@ -342,35 +352,27 @@ namespace Qaplay.Runner
         {
             var lines = new List<string>();
             note = null;
-            m_Client ??= Program.Connect(m_Args, m_Target);
-            m_Hello ??= m_Client.Info;
-            if (true.Equals(m_Client.Request("reset", new Dictionary<string, object>())["ok"])) lines.Add("- reset: all");
-            else if (m_Target.CanLaunch)
+            m_Hello ??= Client.Info;
+            if (true.Equals(Client.Request("reset", new Dictionary<string, object>())["ok"])) lines.Add("- reset: all");
+            else if (m_Session.CanLaunch)
             {
                 // 되돌리는 방법이 없는 게임: 새로 띄워 처음 상태에서 시작한다(방금 띄웠으면 이미 처음 상태다)
-                if (!m_Fresh)
-                {
-                    m_Client.Dispose();
-                    m_Client = null;
-                    m_Target.Stop(null, false);
-                    m_Target.Launch();
-                    m_Client = Program.Connect(m_Args, m_Target);
-                }
+                if (!m_Fresh) m_Session.Restart();
             }
             else
                 note = "the game has no reset and the runner did not start it: this path starts from "
                        + (m_Begun > 0 ? "where the taps before it left the game" : "the state the game was in");
             m_Fresh = false;
             m_Begun++;
-            m_Client.Exceptions.Clear();
-            if (true.Equals(m_Client.Request("seed", new Dictionary<string, object> { ["seed"] = m_Seed })["ok"]))
+            Client.Exceptions.Clear();
+            if (true.Equals(Client.Request("seed", new Dictionary<string, object> { ["seed"] = m_Seed })["ok"]))
                 lines.Add("- seed: " + m_Seed.ToString(CultureInfo.InvariantCulture));
             return lines;
         }
 
         UiDump Dump()
         {
-            Dictionary<string, object> response = m_Client.Request("dump", null);
+            Dictionary<string, object> response = Client.Request("dump", null);
             if (!true.Equals(response["ok"])) throw new IOException("dump failed: " + Json.Write(response["error"]));
             return UiDump.FromData((Dictionary<string, object>)response["result"]);
         }
@@ -378,7 +380,7 @@ namespace Qaplay.Runner
         // 요소 하나를 누른다. 눌리지 않았으면 null, 눌렸고 아무 일 없으면 "", 예외가 났으면 그 메시지와 스택. 게임을 잃으면 AgentLostException
         string Tap(UiSelector selector, int timeoutMs)
         {
-            Dictionary<string, object> response = m_Client.Request("tap", new Dictionary<string, object> { ["selector"] = selector.ToData(), ["timeoutMs"] = timeoutMs });
+            Dictionary<string, object> response = Client.Request("tap", new Dictionary<string, object> { ["selector"] = selector.ToData(), ["timeoutMs"] = timeoutMs });
             if (!true.Equals(response["ok"]))
             {
                 // 탭이 게임에 전달되지 않는 설정이면 무엇을 눌러도 같다. 가려진 요소처럼 넘기지 않고 멈춘다
@@ -387,31 +389,24 @@ namespace Qaplay.Runner
                 return null;
             }
             // 아무 값도 읽지 않는 요청을 하나 보내, 그 앞에 게임이 보낸 이벤트(예외)를 모두 받아 낸다
-            m_Client.Request("get", new Dictionary<string, object> { ["keys"] = new List<string>() });
-            if (m_Client.Exceptions.Count == 0) return "";
-            string exception = m_Client.Exceptions[0];
-            m_Client.Exceptions.Clear();
+            Client.Request("get", new Dictionary<string, object> { ["keys"] = new List<string>() });
+            if (Client.Exceptions.Count == 0) return "";
+            string exception = Client.Exceptions[0];
+            Client.Exceptions.Clear();
             return exception;
         }
 
-        // 게임을 잃었다(크래시나 프리징). 띄운 게임이면 로그를 챙기고 다시 띄워 이어 간다. 그럴 수 없으면 탐색을 멈춘다. 종류를 돌려준다
+        // 게임을 잃었다(크래시나 프리징). 띄운 게임이면 로그를 챙기고 다시 띄워 이어 간다(세션이 한다). 그럴 수 없으면 탐색을 멈춘다. 종류를 돌려준다
         string Lost(AgentLostException e, string logName, out string what, out string log)
         {
-            m_Client?.Dispose();
-            m_Client = null;
-            what = e.Message;
-            log = null;
-            string kind = Failure.Settle(e.Kind, m_Target, ref what);
-            if (Failure.Interrupts(kind)) return kind;
-            if (!m_Target.CanLaunch)
-            {
-                m_Stopped = "the game is gone and the runner did not start it (give --app or --package to go on after a crash)";
-                return kind;
-            }
-            string recovered = Program.Recover(m_Target, kind, logName, out log);
-            if (recovered.EndsWith("the game was restarted", StringComparison.Ordinal)) m_Fresh = true;
-            else m_Stopped = "the game is gone" + recovered;
-            return kind;
+            LostGame lost = m_Session.Lost(e, logName == null ? null : _ => logName);
+            what = lost.what;
+            log = lost.log;
+            if (Failure.Interrupts(lost.kind)) return lost.kind;
+            if (!m_Session.CanLaunch) m_Stopped = "the game is gone and the runner did not start it (give --app or --package to go on after a crash)";
+            else if (lost.restarted) m_Fresh = true;
+            else m_Stopped = "the game is gone" + lost.note;
+            return lost.kind;
         }
 
         // 보이고 입력을 받는 요소들. 적는 셀렉터는 사람의 조작을 기록할 때와 같은 방법으로 정한다(재생하면 그 요소 하나가 걸린다)

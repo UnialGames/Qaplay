@@ -30,12 +30,13 @@ namespace Qaplay.Runner
             public readonly List<string> asked = new List<string>();
             public readonly int port;
 
-            public FakeShop(string boom, bool hasReset, bool empty = false, int decoys = 0)
+            public FakeShop(string boom, bool hasReset, bool empty = false, int decoys = 0, bool listen = true)
             {
                 m_Decoys = decoys;
                 m_Boom = boom;
                 m_HasReset = hasReset;
                 m_Empty = empty;
+                if (!listen) return; // 소켓 없이 Handle만 부른다
                 var listener = new TcpListener(IPAddress.Loopback, 0);
                 listener.Start();
                 port = ((IPEndPoint)listener.LocalEndpoint).Port;
@@ -92,51 +93,162 @@ namespace Qaplay.Runner
             {
                 while (true)
                 {
-                    var request = (Dictionary<string, object>)Json.Parse(Frames.Read(stream));
-                    object id = request["id"];
-                    void Ok(object result) => Frames.Write(stream, Json.Write(new Dictionary<string, object> { ["type"] = "res", ["id"] = id, ["ok"] = true, ["result"] = result }));
-                    void Fail(string code) => Frames.Write(stream, Json.Write(new Dictionary<string, object>
-                    {
-                        ["type"] = "res", ["id"] = id, ["ok"] = false, ["error"] = new Dictionary<string, object> { ["code"] = code, ["message"] = code },
-                    }));
-                    var empty = new Dictionary<string, object>();
-                    switch ((string)request["cmd"])
-                    {
-                        case "reset":
-                            if (!m_HasReset) { Fail("no_reset"); break; }
-                            m_Popup = false;
-                            Ok(empty);
-                            break;
-                        case "dump":
-                            Ok(Screen().ToData());
-                            break;
-                        case "tap":
-                        {
-                            var args = (Dictionary<string, object>)request["args"];
-                            asked.Add(Json.Write(args["selector"]));
-                            UiNode node;
-                            try { node = UiFinder.FindOne(Screen(), Selector((Dictionary<string, object>)args["selector"])).node; }
-                            catch (QaplayException e) { Fail(e.code); break; } // 지금 화면에 없는 요소
-                            if (m_Boom == "no-input") { Fail("no_input"); break; } // 탭이 게임에 전달되지 않는 프로젝트
-                            // 팝업이 떠 있으면 뒤의 것은 가려져 눌리지 않는다
-                            if (m_Popup && node.name != "BoomButton" && node.name != "CloseButton") { Fail("not_tappable"); break; }
-                            tapped.Add(node.name);
-                            if (node.name == "OpenButton") m_Popup = true;
-                            if (node.name == "CloseButton") m_Popup = false;
-                            if (node.name == "BoomButton")
-                            {
-                                if (m_Boom == "crash") return; // 답하지 않고 연결을 끊는다
-                                if (m_Boom == "exception" || m_Booms++ == 0)
-                                    Frames.Write(stream, "{\"type\":\"evt\",\"name\":\"exception\",\"data\":{\"message\":\"Boom: it broke\",\"stack\":\"at Shop.Boom ()\\n\"}}");
-                            }
-                            Ok(empty);
-                            break;
-                        }
-                        default: // hello, seed, get
-                            Ok(empty);
-                            break;
-                    }
+                    List<string> frames = Handle((Dictionary<string, object>)Json.Parse(Frames.Read(stream)));
+                    if (frames == null) return; // 답하지 않고 연결을 끊는다
+                    foreach (string frame in frames) Frames.Write(stream, frame);
                 }
+            }
+
+            /// <summary>요청 하나에 게임이 보낼 프레임들(이벤트, 그다음 응답). 크래시면 null.</summary>
+            public List<string> Handle(Dictionary<string, object> request)
+            {
+                var frames = new List<string>();
+                object id = request["id"];
+                void Ok(object result) => frames.Add(Json.Write(new Dictionary<string, object> { ["type"] = "res", ["id"] = id, ["ok"] = true, ["result"] = result }));
+                void Fail(string code) => frames.Add(Json.Write(new Dictionary<string, object>
+                {
+                    ["type"] = "res", ["id"] = id, ["ok"] = false, ["error"] = new Dictionary<string, object> { ["code"] = code, ["message"] = code },
+                }));
+                var empty = new Dictionary<string, object>();
+                switch ((string)request["cmd"])
+                {
+                    case "reset":
+                        if (!m_HasReset) { Fail("no_reset"); break; }
+                        m_Popup = false;
+                        Ok(empty);
+                        break;
+                    case "dump":
+                        Ok(Screen().ToData());
+                        break;
+                    case "tap":
+                    {
+                        var args = (Dictionary<string, object>)request["args"];
+                        asked.Add(Json.Write(args["selector"]));
+                        UiNode node;
+                        try { node = UiFinder.FindOne(Screen(), Selector((Dictionary<string, object>)args["selector"])).node; }
+                        catch (QaplayException e) { Fail(e.code); break; } // 지금 화면에 없는 요소
+                        if (m_Boom == "no-input") { Fail("no_input"); break; } // 탭이 게임에 전달되지 않는 프로젝트
+                        // 팝업이 떠 있으면 뒤의 것은 가려져 눌리지 않는다
+                        if (m_Popup && node.name != "BoomButton" && node.name != "CloseButton") { Fail("not_tappable"); break; }
+                        tapped.Add(node.name);
+                        if (node.name == "OpenButton") m_Popup = true;
+                        if (node.name == "CloseButton") m_Popup = false;
+                        if (node.name == "BoomButton")
+                        {
+                            if (m_Boom == "crash") return null;
+                            if (m_Boom == "exception" || m_Booms++ == 0)
+                                frames.Add("{\"type\":\"evt\",\"name\":\"exception\",\"data\":{\"message\":\"Boom: it broke\",\"stack\":\"at Shop.Boom ()\\n\"}}");
+                        }
+                        Ok(empty);
+                        break;
+                    }
+                    default: // hello, seed, get
+                        Ok(empty);
+                        break;
+                }
+                return frames;
+            }
+        }
+
+        /// <summary>소켓 없이 가짜 게임에 바로 묻는 연결. 주고받는 값은 소켓으로 갈 때처럼 JSON을 거친다.</summary>
+        sealed class InMemoryGame : IAgentChannel
+        {
+            readonly FakeShop m_Shop;
+            long m_Id;
+
+            public InMemoryGame(FakeShop shop)
+            {
+                m_Shop = shop;
+                Info = Request("hello", null)["result"] as Dictionary<string, object>;
+            }
+
+            public Dictionary<string, object> Info { get; }
+            public List<string> Exceptions { get; } = new List<string>();
+
+            public Dictionary<string, object> Request(string cmd, Dictionary<string, object> args)
+            {
+                var request = (Dictionary<string, object>)Json.Parse(Json.Write(new Dictionary<string, object>
+                {
+                    ["type"] = "req", ["id"] = ++m_Id, ["cmd"] = cmd, ["args"] = args ?? new Dictionary<string, object>(),
+                }));
+                List<string> frames = m_Shop.Handle(request) ?? throw new AgentLostException(Failure.Crash, "the connection to the game was lost (during " + cmd + ")");
+                Dictionary<string, object> response = null;
+                foreach (string frame in frames)
+                {
+                    var message = (Dictionary<string, object>)Json.Parse(frame);
+                    if ("evt".Equals(message["type"]))
+                    {
+                        var data = (Dictionary<string, object>)message["data"];
+                        Exceptions.Add((data["message"] + "\n" + data["stack"]).TrimEnd());
+                    }
+                    else response = message;
+                }
+                return response;
+            }
+
+            public System.Collections.IEnumerator Call(string cmd, Dictionary<string, object> args, Action<Dictionary<string, object>> onResponse)
+            {
+                onResponse(Request(cmd, args));
+                yield break;
+            }
+
+            public void Dispose()
+            {
+            }
+        }
+
+        /// <summary>정해 둔 순서대로 누르는 전략: 목록의 줄 가운데 그 이름이 든 것을 고른다. 없으면 첫째.</summary>
+        sealed class ScriptedStrategy : IExploreStrategy
+        {
+            readonly string[] m_Names;
+            int m_Next;
+            public readonly List<string> began = new List<string>();
+
+            public ScriptedStrategy(params string[] names) => m_Names = names;
+
+            public string Name => "scripted";
+
+            public void Begin() => began.Add("begin");
+
+            public int Pick(string screen, IReadOnlyList<string> lines)
+            {
+                string name = m_Names[m_Next % m_Names.Length];
+                for (int n = 0; n < lines.Count; n++)
+                    if (lines[n].Contains(name)) return n;
+                return 0;
+            }
+
+            public void Tapped(string screen, string line) => m_Next++;
+        }
+
+        // 게임도 소켓도 없이: 가짜 전략과 메모리 안의 가짜 게임을 끼워 탐색 하나를 돌린다
+        static void WithoutAGame()
+        {
+            string folder = Path.Combine(Path.GetTempPath(), "qaplay-selftest-" + Guid.NewGuid().ToString("N"));
+            TextWriter output = Console.Out;
+            try
+            {
+                var shop = new FakeShop("exception", true, listen: false);
+                var strategy = new ScriptedStrategy("OpenButton", "BoomButton");
+                var session = new GameSession(new AttachedTarget(), null, () => new InMemoryGame(shop));
+                var args = new Args(new[] { "explore", "--steps", "2", "--replays", "0", "--out", folder, "--bugs", "off" });
+                var settings = ProjectSettings.Load(Path.Combine(Path.GetTempPath(), "qaplay-selftest-no-settings.json"));
+                var explore = new Runner.Explore(args, settings, session, strategy, 7, null, null);
+                var said = new StringWriter();
+                Console.SetOut(said);
+                explore.Walk();
+                explore.Report(args);
+                Console.SetOut(output);
+                Check(string.Join(",", shop.tapped) == "OpenButton,BoomButton" && said.ToString().Contains("finding 1: exception after 2 tap(s): Boom: it broke"),
+                    "the strategy that was plugged in picks the taps, and the finding is the same as over a socket: " + said);
+                string file = Only(folder, "explore-exception-Boom-*.yaml");
+                Check(File.ReadAllText(file).Contains("- seed: 7\n- tapOn: { id: home.open }\n- tapOn: { name: BoomButton }\n") && strategy.began.Count >= 1,
+                    "the seed given goes to the game and the path is saved");
+            }
+            finally
+            {
+                Console.SetOut(output);
+                if (Directory.Exists(folder)) Directory.Delete(folder, true);
             }
         }
 
@@ -171,6 +283,7 @@ namespace Qaplay.Runner
         {
             Shrinking();
             Guided();
+            WithoutAGame();
             StepsForABug();
             string folder = Path.Combine(Path.GetTempPath(), "qaplay-selftest-" + Guid.NewGuid().ToString("N"));
             const string seed = "5";

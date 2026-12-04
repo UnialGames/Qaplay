@@ -370,7 +370,7 @@ namespace Qaplay.Runner
                     Console.WriteLine(runs.Count + " run(s) in " + store.Root);
                     if (store.Unreadable.Count > 0)
                         Console.WriteLine(store.Unreadable.Count + " folder(s) with a run.json that cannot be read, left alone: " + string.Join(", ", store.Unreadable));
-                    if (args.Json) Program.PrintJson(new Dictionary<string, object> { ["folder"] = store.Root, ["runs"] = runs.ConvertAll(Brief) });
+                    if (args.Json) JsonOut.Print(new Dictionary<string, object> { ["folder"] = store.Root, ["runs"] = runs.ConvertAll(Brief) });
                     return 0;
                 }
                 case "show":
@@ -398,7 +398,7 @@ namespace Qaplay.Runner
                     if (args.Json)
                     {
                         run["folder"] = folder;
-                        Program.PrintJson(run);
+                        JsonOut.Print(run);
                     }
                     return 0;
                 }
@@ -425,7 +425,7 @@ namespace Qaplay.Runner
                     List<string> found = store.Clean(Retention.From(settings, store), DateTime.UtcNow, action == "clean");
                     foreach (string item in found) Console.WriteLine(item);
                     Console.WriteLine(Counts(found) + (action == "clean" ? " removed" : " past their retention (remove them with: qaplay reports clean)"));
-                    if (args.Json) Program.PrintJson(new Dictionary<string, object> { ["expired"] = found });
+                    if (args.Json) JsonOut.Print(new Dictionary<string, object> { ["expired"] = found });
                     return 0;
                 }
                 case "retention":
@@ -447,7 +447,7 @@ namespace Qaplay.Runner
                     }
                     Console.WriteLine(retention.Rules.Count + " custom rule(s); the retention is in " + settings.File + " (Project Settings > qaplay)");
                     data["rules"] = retention.Rules;
-                    if (args.Json) Program.PrintJson(data);
+                    if (args.Json) JsonOut.Print(data);
                     return 0;
                 }
                 default:

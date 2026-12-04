@@ -101,7 +101,9 @@ tap이 누르기 전에 보는 것. 둥근 끝은 오류 코드로 끝나는 자
 
 | 파일 | 맡은 일 |
 |---|---|
-| `Program.cs` | 시작점. 설정과 모듈을 읽어 명령으로 나눈다. `run`의 실행 루프(`Execute`, `Attempt`, `Recover`), 작은 명령들(`dump`, `values`, `layout`, `memory`, `frames`, `device`, `serve`, `devices`), 인자(`Args`), 결과(`Outcome`), JUnit |
+| `Program.cs` | 시작점. 설정과 모듈을 읽어 명령으로 나눈다. `run`의 규칙 목록 돌리기(`Execute`), 작은 명령들(`dump`, `values`, `layout`, `memory`, `frames`, `device`, `serve`, `devices`), 인자(`Args`), 결과(`Outcome`), JUnit |
+| `GameSession.cs` | 게임 하나와의 세션: 대상, 지금의 연결, 잃었을 때의 복구(`Lost`). 명령의 값에서 만드는 곳은 `GameSession.From` 하나다. `run`과 탐색이 같이 쓴다 |
+| `RuleRun.cs` | 규칙 파일 하나를 다시 돌리기까지 돌린다: 시도, 예외 모으기, 실패한 화면, 복구 |
 | `Settings.cs` | `qaplay.json`을 읽고 확인해 명령의 값으로 넣는다. `qaplay settings` |
 | `AgentClient.cs` | 에이전트와의 연결 하나. 프레임 읽고 쓰기, 요청과 응답, 이벤트로 예외와 프리징 알아채기 |
 | `GameLink.cs` | 누가 접속을 거는지. 토큰(`qaplay token`) |
@@ -110,7 +112,7 @@ tap이 누르기 전에 보는 것. 둥근 끝은 오류 코드로 끝나는 자
 | `Outputs.cs`, `Reports.cs`, `Ci.cs`, `Dashboard.cs` | 실행 결과를 남기는 곳들, 리포트 저장소와 보관 기한, 대시보드 |
 | `Bugs.cs`, `Issues.cs` | 버그 저장소와 명령, 이슈 관리 도구와 맞추기 |
 | `Sheet.cs`, `SheetProviders.cs`, `SheetSetup.cs` | TC 시트 |
-| `Explore.cs` | 자동 탐색과 전략 |
+| `Explore.cs` | 자동 탐색과 전략. 세션, 전략, 버그 저장소를 생성자로 받는다(조립은 `Explore.Run`) |
 | `Exceptions.cs` | 배치 문제의 예외 목록 |
 | `Relay.cs` | Python 스크립트의 접속을 게임으로 옮긴다(`qaplay serve`) |
 | `Modules.cs` | 모듈 읽기 |

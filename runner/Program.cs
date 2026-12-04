@@ -12,7 +12,6 @@ namespace Qaplay.Runner
 {
     static class Program
     {
-        public const int AgentPort = SettingsSchema.AgentPort;   // 게임 안의 에이전트가 기다리는 포트
         public const int RelayPort = 27276;   // serve가 Python 스크립트에 여는 포트
 
         static readonly string Usage =
@@ -90,21 +89,6 @@ namespace Qaplay.Runner
             "whose connection closes is \"stopped\": the run ends there and no bug is reported\n" +
             "exit code 2 = bad usage or the game could not be reached";
 
-        /// <summary>이 러너의 버전(qaplay.csproj의 Version). Unity 패키지의 버전과 같은 것이 함께 배포된다.</summary>
-        internal static string Version
-        {
-            get
-            {
-                // "0.1.0+커밋" 모양으로 들어 있다. 버전만 쓴다
-                string full = System.Reflection.CustomAttributeExtensions.GetCustomAttribute<System.Reflection.AssemblyInformationalVersionAttribute>(typeof(Program).Assembly)?.InformationalVersion ?? "0.0.0";
-                return full.Split('+')[0];
-            }
-        }
-
-        // --json의 결과가 나가는 곳. Console.Out은 --json일 때 표준 오류로 바뀐다
-
-        internal static void PrintJson(object data) => JsonOut.Print(data);
-
         static int Main(string[] argv)
         {
             Console.OutputEncoding = new UTF8Encoding(false);
@@ -116,7 +100,7 @@ namespace Qaplay.Runner
                 if (args.Command == "selftest") return SelfTest.Run();
                 if (args.Command == "version")
                 {
-                    Console.WriteLine(Version);
+                    Console.WriteLine(Defaults.Version);
                     return 0;
                 }
 
@@ -212,7 +196,7 @@ namespace Qaplay.Runner
             BugStore bugs = BugStore.ForAutoReports(args);
             if (bugs != null && settings.Issues != null && outcomes.Exists(o => o.bugId != null)) BugCommands.Sync(bugs, settings, trackers);
             if (args.Json)
-                PrintJson(new Dictionary<string, object>
+                JsonOut.Print(new Dictionary<string, object>
                 {
                     ["passed"] = passed, ["flaky"] = flaky, ["failed"] = failed, ["report"] = run.reportFolder,
                     ["rules"] = outcomes.ConvertAll(o => (object)o.Data()),
@@ -229,22 +213,18 @@ namespace Qaplay.Runner
                                               RunEvidence evidence = null)
         {
             var stop = new RunInterrupted();
-            int retries = args.Int("retries", Defaults.Retries);
-            // 게임이 도는 곳(에디터, PC 빌드, Android). 띄운 게임의 에이전트가 답하는지는 그 대상을 거쳐 붙어 본다
-            GameTarget target = null;
-            target = GameTarget.From(args, GameLink.From(args), () => Connect(args, target, true));
+            // 게임이 도는 곳(에디터, PC 빌드, Android, iOS)과 연결
+            var session = GameSession.From(args);
             BugStore bugs = BugStore.ForAutoReports(args);
-            AgentClient client = null;
             info = null;
             Dictionary<string, object> hello = null;
             var outcomes = new List<Outcome>();
             try
             {
-                target.Launch();
-                client = Connect(args, target); // 처음부터 게임에 닿지 못하면 여기서 끝난다(종료 코드 2)
-                hello = client.Info;
-                var device = new DeviceMeter(target, AppId(hello));
-                LayoutExceptions exceptions = LayoutExceptions.Load(args);
+                session.Launch();
+                hello = session.Client.Info; // 처음부터 게임에 닿지 못하면 여기서 끝난다(종료 코드 2)
+                var rules = new RuleRun(session, bugs, LayoutExceptions.Load(args), new DeviceMeter(session.Target, AppId(hello)), hello,
+                    args.Int("retries", Defaults.Retries), args.Get("artifacts", Defaults.Artifacts), evidence != null);
                 foreach (string file in files)
                 {
                     if (stop.reason != null || RunStop.Requested)
@@ -253,73 +233,7 @@ namespace Qaplay.Runner
                         stop.notRun.Add(file);
                         continue;
                     }
-                    var outcome = new Outcome { file = file };
-                    var watch = Stopwatch.StartNew();
-                    try
-                    {
-                        outcome.rule = RuleReader.Read(File.ReadAllText(file));
-                    }
-                    catch (FormatException e)
-                    {
-                        // 문법이 틀린 규칙은 한 줄도 실행하지 않고, 다시 돌리지도 않는다
-                        outcome.Fail("syntax_error", e.Message);
-                    }
-
-                    if (outcome.rule != null)
-                    {
-                        outcome.RunWithRetries(retries, attempt =>
-                        {
-                            try
-                            {
-                                if (attempt > 0 && target.CanLaunch)
-                                {
-                                    // 다시 돌릴 때는 게임을 새로 띄워 처음 상태에서 시작한다
-                                    client?.Dispose();
-                                    client = null;
-                                    target.Stop(null, false);
-                                    target.Launch();
-                                }
-                                client ??= Connect(args, target); // 앞에서 연결을 잃었으면 다시 붙는다
-                                client.Exceptions.Clear();
-                                RuleResult result = Attempt(outcome.rule, client, device, exceptions, out outcome.ignored);
-                                if (result.memory != null) outcome.SaveMemory(result, args.Get("artifacts", Defaults.Artifacts));
-                                outcome.frames = result.frames;
-                                outcome.device = result.device;
-                                // 아무 값도 읽지 않는 요청을 하나 보내, 그 앞에 게임이 보낸 이벤트를 모두 받아 낸다
-                                client.Request("get", new Dictionary<string, object> { ["keys"] = new List<string>() });
-                                if (client.Exceptions.Count > 0)
-                                {
-                                    outcome.evidence = client.Exceptions[0];
-                                    result = new RuleResult
-                                    {
-                                        code = Failure.Exception,
-                                        message = string.Join("\n", client.Exceptions) + (result.passed ? "" : "\nalso: " + result),
-                                    };
-                                }
-                                // 실패한 그 화면을 남긴다. 다시 돌려 통과해도(불안정) 실패했던 시도의 화면이 남는다
-                                if (!result.passed && evidence != null) outcome.screenshot = Screenshot(client) ?? outcome.screenshot;
-                                return result;
-                            }
-                            catch (AgentLostException e)
-                            {
-                                // 크래시나 프리징: 이 연결은 끝났다. 띄운 게임이면 로그를 챙기고 다시 띄운다
-                                client?.Dispose();
-                                client = null;
-                                string note = e.Message;
-                                string kind = Failure.Settle(e.Kind, target, ref note);
-                                if (target.CanLaunch && !Failure.Interrupts(kind))
-                                    note += Recover(target, kind, Path.GetFileNameWithoutExtension(file) + "." + kind + ".log", out outcome.logPath);
-                                return new RuleResult { code = kind, message = note };
-                            }
-                            catch (Exception e) when (e is IOException || e is SocketException || e is FormatException)
-                            {
-                                client?.Dispose();
-                                client = null;
-                                return new RuleResult { code = "not_connected", message = e.Message };
-                            }
-                        });
-                    }
-                    outcome.seconds = watch.Elapsed.TotalSeconds;
+                    Outcome outcome = rules.Run(file);
                     if (Failure.Interrupts(outcome.failureCode))
                     {
                         // 끝까지 가지 못한 규칙: 결과로 남기지 않고, 뒤의 규칙도 돌리지 않는다
@@ -330,47 +244,19 @@ namespace Qaplay.Runner
                     }
                     Console.WriteLine(outcome.Report());
                     // 버그임이 분명한 실패(예외, 크래시, 프리징)는 버그 리포트로 바로 올린다
-                    string registered = bugs?.RecordAuto(outcome, hello);
+                    string registered = rules.Register(outcome);
                     if (registered != null) Console.WriteLine("      " + registered);
                     outcomes.Add(outcome);
                 }
             }
             finally
             {
-                client?.Dispose();
-                string log = target.Stop(evidence == null ? null : "game.log", false);
+                string log = session.Stop(evidence == null ? null : "game.log");
                 if (evidence != null) evidence.gameLog = log;
             }
             info = hello;
             interrupted = stop.reason != null ? stop : null;
             return outcomes;
-        }
-
-        // 지금 화면을 PNG로. 그리지 않는 게임(배치 모드)이나 이 명령을 모르는 에이전트면 null
-        static byte[] Screenshot(AgentClient client)
-        {
-            Dictionary<string, object> response = client.Request("screenshot", null);
-            if (!true.Equals(response["ok"])) return null;
-            return ((Dictionary<string, object>)response["result"])["png"] is string png ? Convert.FromBase64String(png) : null;
-        }
-
-        // 죽거나 멈춘 게임을 정리하고 다시 띄운다. 결과에 덧붙일 말을 돌려주고, 저장한 로그의 경로를 saved에 담는다
-        internal static string Recover(GameTarget target, string kind, string logName, out string saved)
-        {
-            string note = "";
-            saved = null;
-            try
-            {
-                saved = target.Stop(logName, Failure.Died(kind));
-                if (target.ExitNote != null) note += "; " + target.ExitNote;
-                if (saved != null) note += "; log saved to " + saved;
-                target.Launch();
-                return note + "; the game was restarted";
-            }
-            catch (Exception e) when (e is IOException || e is SocketException || e is UsageException)
-            {
-                return note + "; could not restart the game: " + e.Message;
-            }
         }
 
         // 어떤 빌드였는지: 앱 식별자와 버전
@@ -389,29 +275,6 @@ namespace Qaplay.Runner
         }
 
         static string AppId(Dictionary<string, object> hello) => (hello["app"] as Dictionary<string, object>)?["id"] as string;
-
-        static RuleResult Attempt(Rule rule, AgentClient client, DeviceMeter device, LayoutExceptions exceptions, out int ignored)
-        {
-            RuleResult result = null;
-            int skipped = 0;
-            AgentCall call = (cmd, a, onResponse) =>
-            {
-                // device는 에이전트의 명령이 아니다. OS에서 읽어야 하는 값이라 러너가 답한다
-                if (cmd == "device") return device.Call(a, onResponse);
-                // 배치 검사의 결과에서 예외로 등록된 문제를 뺀 뒤에 판정하게 한다
-                if (cmd == "layout")
-                    return client.Call(cmd, a, response =>
-                    {
-                        if (true.Equals(response["ok"])) skipped += exceptions.Filter((Dictionary<string, object>)response["result"]);
-                        onResponse(response);
-                    });
-                return client.Call(cmd, a, onResponse);
-            };
-            IEnumerator run = RuleRunner.Run(rule, call, r => result = r);
-            while (run.MoveNext()) { }
-            ignored = skipped;
-            return result;
-        }
 
         // 파일은 그대로, 폴더는 그 아래의 .yaml을 모두(이름순)
         static List<string> RuleFiles(List<string> paths)
@@ -445,18 +308,18 @@ namespace Qaplay.Runner
             catch (FormatException e)
             {
                 Console.WriteLine(e.Message);
-                if (args.Json) PrintJson(new Dictionary<string, object> { ["syntaxError"] = e.Message });
+                if (args.Json) JsonOut.Print(new Dictionary<string, object> { ["syntaxError"] = e.Message });
                 return 1;
             }
 
-            using AgentClient client = Connect(args);
+            using AgentClient client = GameSession.Attach(args);
             List<RuleIssue> issues = null;
             IEnumerator check = RuleChecker.Check(rule, client.Call, found => issues = found);
             while (check.MoveNext()) { }
             foreach (RuleIssue issue in issues) Console.WriteLine(issue);
             Console.WriteLine(issues.Count == 0 ? "no issues on the current screen" : issues.Count + " issue(s) on the current screen");
             if (args.Json)
-                PrintJson(new Dictionary<string, object>
+                JsonOut.Print(new Dictionary<string, object>
                 {
                     ["issues"] = issues.ConvertAll(i => (object)new Dictionary<string, object>
                     {
@@ -471,12 +334,12 @@ namespace Qaplay.Runner
 
         static int Dump(Args args)
         {
-            using AgentClient client = Connect(args);
+            using AgentClient client = GameSession.Attach(args);
             Dictionary<string, object> dump = Ok(client.Request("dump", null));
             var screen = (Dictionary<string, object>)dump["screen"];
             Console.WriteLine("screen " + screen["width"] + "x" + screen["height"]);
             foreach (object root in (List<object>)dump["roots"]) PrintNode((Dictionary<string, object>)root, 0);
-            if (args.Json) PrintJson(dump);
+            if (args.Json) JsonOut.Print(dump);
             return 0;
         }
 
@@ -494,13 +357,13 @@ namespace Qaplay.Runner
 
         static int Values(Args args)
         {
-            using AgentClient client = Connect(args);
+            using AgentClient client = GameSession.Attach(args);
             var values = (Dictionary<string, object>)Ok(client.Request("get", null))["values"];
             var keys = new List<string>(values.Keys);
             keys.Sort(StringComparer.Ordinal);
             if (keys.Count == 0) Console.WriteLine("the game registered no values (GameValues.Register)");
             foreach (string key in keys) Console.WriteLine(key + " = " + Json.Write(values[key]));
-            if (args.Json) PrintJson(new Dictionary<string, object> { ["values"] = values });
+            if (args.Json) JsonOut.Print(new Dictionary<string, object> { ["values"] = values });
             return 0;
         }
 
@@ -508,7 +371,7 @@ namespace Qaplay.Runner
         static int Layout(Args args)
         {
             LayoutExceptions exceptions = LayoutExceptions.Load(args);
-            using AgentClient client = Connect(args);
+            using AgentClient client = GameSession.Attach(args);
             Dictionary<string, object> result = Ok(client.Request("layout", null));
             int ignored = exceptions.Filter(result);
             var issues = (List<object>)result["issues"];
@@ -536,14 +399,14 @@ namespace Qaplay.Runner
                 result["screenshot"] = Path.GetFullPath(shot);
                 result["screen"] = screen["screen"];
             }
-            if (args.Json) PrintJson(result);
+            if (args.Json) JsonOut.Print(result);
             return issues.Count == 0 ? 0 : 1;
         }
 
         // 규칙의 mock 명령으로 고를 수 있는 것: 게임이 등록한 Mock과 응답 시나리오. 맨 앞이 기본값이고 지금 고른 것은 = 뒤에 나온다
         static int Mocks(Args args)
         {
-            using AgentClient client = Connect(args);
+            using AgentClient client = GameSession.Attach(args);
             var mocks = (Dictionary<string, object>)Ok(client.Request("mock", null))["mocks"];
             var names = new List<string>(mocks.Keys);
             names.Sort(StringComparer.Ordinal);
@@ -553,20 +416,20 @@ namespace Qaplay.Runner
                 var mock = (Dictionary<string, object>)mocks[name];
                 Console.WriteLine(name + " = " + mock["scenario"] + "  (" + string.Join(", ", (List<object>)mock["scenarios"]) + ")");
             }
-            if (args.Json) PrintJson(new Dictionary<string, object> { ["mocks"] = mocks });
+            if (args.Json) JsonOut.Print(new Dictionary<string, object> { ["mocks"] = mocks });
             return 0;
         }
 
         // 예산(assertMemory)을 정하기 전에 지금 얼마나 쓰는지 본다. 단위는 규칙에 적는 것과 같은 MB다. --json은 바이트 그대로
         static int Memory(Args args)
         {
-            using AgentClient client = Connect(args);
+            using AgentClient client = GameSession.Attach(args);
             Dictionary<string, object> memory = Ok(client.Request("memory", null));
             foreach (string layer in new[] { "managed", "native", "process" })
                 Console.WriteLine(layer.PadRight(8) + (memory[layer] == null
                     ? " not available on this platform"
                     : RuleRunner.Megabytes(memory[layer]).ToString("0.0", CultureInfo.InvariantCulture).PadLeft(8) + " MB"));
-            if (args.Json) PrintJson(memory);
+            if (args.Json) JsonOut.Print(memory);
             return 0;
         }
 
@@ -574,12 +437,12 @@ namespace Qaplay.Runner
         static int FrameTimes(Args args)
         {
             int seconds = args.Int("seconds", Defaults.MeasureSeconds);
-            using AgentClient client = Connect(args);
+            using AgentClient client = GameSession.Attach(args);
             Ok(client.Request("frames", null));
             System.Threading.Thread.Sleep(seconds * 1000);
             Dictionary<string, object> frames = Ok(client.Request("frames", null));
             Console.WriteLine(Outcome.FrameSummary(frames));
-            if (args.Json) PrintJson(frames);
+            if (args.Json) JsonOut.Print(frames);
             return 0;
         }
 
@@ -587,24 +450,15 @@ namespace Qaplay.Runner
         static int Device(Args args)
         {
             int seconds = args.Int("seconds", Defaults.MeasureSeconds);
-            GameTarget target = null;
-            target = GameTarget.From(args, GameLink.From(args), () => Connect(args, target, true));
-            try
-            {
-                target.Launch();
-                using AgentClient client = Connect(args, target);
-                var meter = new DeviceMeter(target, AppId(client.Info));
-                meter.Take(true);
-                System.Threading.Thread.Sleep(seconds * 1000);
-                Dictionary<string, object> device = meter.Take(false);
-                Console.WriteLine(DeviceMeter.Summary(device));
-                if (args.Json) PrintJson(device);
-                return 0;
-            }
-            finally
-            {
-                target.Stop(null, false);
-            }
+            using GameSession session = GameSession.From(args);
+            session.Launch();
+            var meter = new DeviceMeter(session.Target, AppId(session.Client.Info));
+            meter.Take(true);
+            System.Threading.Thread.Sleep(seconds * 1000);
+            Dictionary<string, object> device = meter.Take(false);
+            Console.WriteLine(DeviceMeter.Summary(device));
+            if (args.Json) JsonOut.Print(device);
+            return 0;
         }
 
         internal static Dictionary<string, object> Ok(Dictionary<string, object> response)
@@ -618,26 +472,18 @@ namespace Qaplay.Runner
 
         static int Serve(Args args)
         {
-            GameLink link = GameLink.From(args);
-            GameTarget target = null;
-            target = GameTarget.From(args, link, () => Connect(args, target, true));
-            try
-            {
-                target.Launch();
-                // 스크립트의 접속마다 게임과의 연결을 하나씩 연다. 그 뒤로는 바이트를 그대로 옮긴다
-                int code = Relay.Run(args.Int("listen", RelayPort), () => link.Open(target, LaunchMs(args)), link.Where, args.Rest);
-                if (!target.HasExited) return code;
+            using GameSession session = GameSession.From(args);
+            GameTarget target = session.Target;
+            target.Launch();
+            // 스크립트의 접속마다 게임과의 연결을 하나씩 연다. 그 뒤로는 바이트를 그대로 옮긴다
+            int code = Relay.Run(args.Int("listen", RelayPort), () => session.Link.Open(target, GameSession.LaunchMs(args)), session.Link.Where, args.Rest);
+            if (!target.HasExited) return code;
 
-                // 스크립트가 도는 동안 게임이 죽었다. 스크립트가 성공으로 끝났더라도 실패다
-                string saved = target.Stop("script.crash.log", true);
-                Console.Error.WriteLine("qaplay: the game exited while the script was running; " + target.ExitNote
-                                        + (saved == null ? "" : "; log saved to " + saved));
-                return code == 0 ? 1 : code;
-            }
-            finally
-            {
-                target.Stop(null, false);
-            }
+            // 스크립트가 도는 동안 게임이 죽었다. 스크립트가 성공으로 끝났더라도 실패다
+            string saved = target.Stop("script.crash.log", true);
+            Console.Error.WriteLine("qaplay: the game exited while the script was running; " + target.ExitNote
+                                    + (saved == null ? "" : "; log saved to " + saved));
+            return code == 0 ? 1 : code;
         }
 
         static int Devices(Args args)
@@ -651,26 +497,12 @@ namespace Qaplay.Runner
                 Console.WriteLine(device.serial + "\t" + device.state + "\t" + device.model);
             // 설정 화면이 기기 목록을 보여 줄 때 쓴다
             if (args.Json)
-                PrintJson(new Dictionary<string, object>
+                JsonOut.Print(new Dictionary<string, object>
                 {
                     ["devices"] = devices.ConvertAll(d => (object)new Dictionary<string, object> { ["serial"] = d.serial, ["state"] = d.state, ["model"] = d.model }),
                 });
             return 0;
         }
-
-        // ---- 연결 ----
-
-        /// <summary>게임에 붙는다(띄우지는 않는다). 대상은 명령의 값과 프로젝트 설정에서 고른다.</summary>
-        internal static AgentClient Connect(Args args) => Connect(args, GameTarget.From(args, GameLink.From(args), null));
-
-        static int LaunchMs(Args args) => args.Int("launch-seconds", Defaults.LaunchSeconds) * 1000;
-
-        /// <summary>
-        /// 누가 접속을 거는지는 GameLink가 정하고(러너가 게임에, 또는 게임이 러너에), 이어진 뒤는 같다.
-        /// probing: 띄운 게임이 답하는지 되풀이해 보는 중이다. 게임이 접속해 오기를 오래 기다리지 않는다(그 사이에 게임이 끝났는지 봐야 한다).
-        /// </summary>
-        internal static AgentClient Connect(Args args, GameTarget target, bool probing = false) =>
-            new AgentClient(GameLink.From(args).Open(target, probing ? 1000 : LaunchMs(args)), args.Int("freeze-seconds", Defaults.FreezeSeconds) * 1000);
     }
 
     /// <summary>실행이 끝까지 가지 못했을 때의 까닭, 멈출 때 돌던 규칙, 돌리지 않은 규칙들.</summary>

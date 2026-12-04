@@ -88,7 +88,7 @@ namespace Qaplay.Runner
 
     /// <summary>
     /// 사람이 실행을 멈추라고 했는지. Ctrl+C, 또는 --stop-on-input이면 표준 입력의 "stop" 한 줄(에디터의 멈추기)로 멈춘다.
-    /// 게임을 기다리는 곳(AgentClient)과 규칙 사이(Program.Execute, Explore)가 이것을 본다.
+    /// 게임을 기다리는 곳(AgentClient)과 규칙 사이(RuleRun, Explore)가 이것을 본다.
     /// </summary>
     static class RunStop
     {
@@ -134,7 +134,7 @@ namespace Qaplay.Runner
         }
     }
 
-    /// <summary>옵션의 기본값. 값을 읽는 곳, 사용법, settings가 보여 주는 곳이 같은 상수를 쓴다.</summary>
+    /// <summary>옵션의 기본값과 러너의 버전. 값을 읽는 곳, 사용법, settings가 보여 주는 곳이 같은 상수를 쓴다.</summary>
     static class Defaults
     {
         // 설정 파일에도 있는 값의 기본은 SettingsSchema에 있다(에디터와 같이 쓴다)
@@ -143,5 +143,18 @@ namespace Qaplay.Runner
         public static readonly string ConnectFrom = SettingsSchema.ConnectFrom[0];
         public const int MeasureSeconds = 5;
         public const string Artifacts = "qaplay-artifacts", Platform = "android";
+        /// <summary>게임 안의 에이전트가 기다리는 포트.</summary>
+        public const int AgentPort = SettingsSchema.AgentPort;
+
+        /// <summary>이 러너의 버전(qaplay.csproj의 Version). Unity 패키지의 버전과 같은 것이 함께 배포된다.</summary>
+        public static string Version
+        {
+            get
+            {
+                // "0.1.0+커밋" 모양으로 들어 있다. 버전만 쓴다
+                string full = System.Reflection.CustomAttributeExtensions.GetCustomAttribute<System.Reflection.AssemblyInformationalVersionAttribute>(typeof(Defaults).Assembly)?.InformationalVersion ?? "0.0.0";
+                return full.Split('+')[0];
+            }
+        }
     }
 }

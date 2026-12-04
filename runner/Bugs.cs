@@ -290,7 +290,7 @@ namespace Qaplay.Runner
         // 게임 안에 쌓인 제보를 버그로 가져온다. takeOneFirst면 그 전에 지금 화면으로 제보를 하나 만든다
         static int Pull(Args args, BugStore store, bool takeOneFirst)
         {
-            using AgentClient client = Program.Connect(args);
+            using AgentClient client = GameSession.Attach(args);
             if (takeOneFirst)
             {
                 var report = new Dictionary<string, object>();

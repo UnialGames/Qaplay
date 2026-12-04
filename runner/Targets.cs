@@ -238,7 +238,7 @@ namespace Qaplay.Runner
             return Adb.Run(m_Adb, all.ToArray());
         }
 
-        public override void Prepare(int port) => Run("forward", "tcp:" + port, "tcp:" + Program.AgentPort);
+        public override void Prepare(int port) => Run("forward", "tcp:" + port, "tcp:" + Defaults.AgentPort);
 
         public override void Launch()
         {

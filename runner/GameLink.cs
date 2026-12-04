@@ -40,7 +40,7 @@ namespace Qaplay.Runner
         public static GameLink From(Args args)
         {
             string from = args.Get("connect-from", Defaults.ConnectFrom);
-            if (from == "runner") return new ToGameLink(args.Get("host", "127.0.0.1"), args.Int("port", Program.AgentPort));
+            if (from == "runner") return new ToGameLink(args.Get("host", "127.0.0.1"), args.Int("port", Defaults.AgentPort));
             if (from != "game") throw new UsageException("--connect-from must be runner or game");
             int port = args.Int("connect-port", ListenPort);
             // 기다리는 포트는 이 프로세스에서 한 번만 연다: 게임은 연결이 끝날 때마다 같은 포트로 다시 접속해 온다
@@ -244,7 +244,7 @@ namespace Qaplay.Runner
                 ? "token: none (the runner lets in only a game on this PC; to let other devices connect: qaplay token new)"
                 : "token: set (" + (from == "environment" ? "QAPLAY_TOKEN" : DefaultFile) + ")");
             if (action == "new" && from == "environment") Console.WriteLine("note: QAPLAY_TOKEN is set and wins over the file");
-            if (args.Json) Program.PrintJson(new Dictionary<string, object> { ["exists"] = token != null, ["from"] = from, ["file"] = DefaultFile });
+            if (args.Json) JsonOut.Print(new Dictionary<string, object> { ["exists"] = token != null, ["from"] = from, ["file"] = DefaultFile });
             return 0;
         }
     }

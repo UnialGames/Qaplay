@@ -362,7 +362,7 @@ namespace Qaplay.Runner
                 values["token"] = token;
                 Console.WriteLine("token: " + (token ? "set (other devices can connect)" : "none (only a game on this PC can connect: qaplay token new)"));
             }
-            else Show("port", "port", Program.AgentPort.ToString(CultureInfo.InvariantCulture));
+            else Show("port", "port", Defaults.AgentPort.ToString(CultureInfo.InvariantCulture));
             Show("reports", "reports", Path.GetFullPath(ReportStore.DefaultFolder));
             Show("bugs", "bugs", Path.GetFullPath(BugStore.DefaultFolder));
             string uiSystems = settings.m_Json.GetValueOrDefault("ui") is List<object> chosen ? string.Join(", ", chosen) : null;
@@ -379,7 +379,7 @@ namespace Qaplay.Runner
             foreach (string problem in problems) Console.WriteLine("problem: " + problem);
             Console.WriteLine(problems.Count == 0 ? "settings ok" : problems.Count + " problem(s)");
             if (args.Json)
-                Program.PrintJson(new Dictionary<string, object>
+                JsonOut.Print(new Dictionary<string, object>
                 {
                     ["file"] = settings.File, ["exists"] = settings.Exists, ["values"] = values, ["problems"] = problems,
                 });

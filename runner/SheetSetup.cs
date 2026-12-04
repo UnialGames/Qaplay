@@ -222,7 +222,7 @@ namespace Qaplay.Runner
                 result["ok"] = true;
                 result["email"] = source.account;
                 result["tabs"] = tabs;
-                if (args.Json) Program.PrintJson(result);
+                if (args.Json) JsonOut.Print(result);
                 return 0;
             }
             catch (SheetAccessException e)
@@ -234,7 +234,7 @@ namespace Qaplay.Runner
                 result["hint"] = e.Hint;
                 result["problem"] = e.Problem;
                 result["email"] = e.Account;
-                if (args.Json) Program.PrintJson(result);
+                if (args.Json) JsonOut.Print(result);
                 return 1;
             }
         }

@@ -110,7 +110,7 @@ namespace Qaplay.Runner
                 var target = new IosTarget(tools, "00008110-000A", "com.game", new GameTarget.Launching(args, GameLink.From(args), connect));
                 target.Prepare(27275);
                 target.Prepare(27275);
-                Check(string.Join(",", tools.calls) == "forward 00008110-000A 27275:" + Program.AgentPort, "the port is forwarded once, to the agent's port on the device");
+                Check(string.Join(",", tools.calls) == "forward 00008110-000A 27275:" + Defaults.AgentPort, "the port is forwarded once, to the agent's port on the device");
                 FakeRun first = tools.forward;
                 first.exited = true;
                 target.Prepare(27275);

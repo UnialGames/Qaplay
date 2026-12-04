@@ -118,7 +118,7 @@ namespace Qaplay.Runner
                     for (int n = 0; n < exceptions.Items.Count; n++)
                         Console.WriteLine((n + 1) + ". " + LayoutExceptions.Describe(exceptions.Items[n]));
                     if (args.Json)
-                        Program.PrintJson(new Dictionary<string, object> { ["file"] = exceptions.File, ["exceptions"] = exceptions.Items });
+                        JsonOut.Print(new Dictionary<string, object> { ["file"] = exceptions.File, ["exceptions"] = exceptions.Items });
                     return 0;
 
                 case "add":
@@ -137,7 +137,7 @@ namespace Qaplay.Runner
                     }
                     List<int> numbers = Numbers(args);
                     // qaplay layout이 보여 주는 것과 같은 목록: 지금 화면의 문제에서 이미 예외인 것을 뺀 것
-                    using AgentClient client = Program.Connect(args);
+                    using AgentClient client = GameSession.Attach(args);
                     Dictionary<string, object> result = Program.Ok(client.Request("layout", null));
                     exceptions.Filter(result);
                     var issues = (List<object>)result["issues"];

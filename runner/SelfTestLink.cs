@@ -62,7 +62,7 @@ namespace Qaplay.Runner
         {
             // ---- 방법 고르기 ----
             GameLink direct = GameLink.From(new Args(new[] { "run" }));
-            Check(direct is ToGameLink && direct.Port == Program.AgentPort, "by default the runner connects to the game");
+            Check(direct is ToGameLink && direct.Port == Defaults.AgentPort, "by default the runner connects to the game");
             Listening(direct, out ProcessStartInfo toldDirect);
             Check(string.Join(" ", toldDirect.ArgumentList) == "-qaplay-port 27275", "a PC build is told the port to listen on");
             GameLink waiting = GameLink.From(new Args(new[] { "run", "--connect-from", "game", "--connect-port", "27399" }));

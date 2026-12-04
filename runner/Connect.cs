@@ -29,7 +29,7 @@ namespace Qaplay.Runner
             {
                 foreach (IConnectFlow flow in flows) Console.WriteLine(flow.Group + " " + flow.Type + ": " + flow.Name);
                 if (flows.Count == 0) Console.WriteLine("no connection screens: they come with the modules (see qaplay modules)");
-                Program.PrintJson(new Dictionary<string, object> { ["flows"] = Flows(flows, modules) });
+                JsonOut.Print(new Dictionary<string, object> { ["flows"] = Flows(flows, modules) });
                 return 0;
             }
             IConnectFlow found = flows.Find(flow => flow.Type == type)
@@ -54,7 +54,7 @@ namespace Qaplay.Runner
                 // 모듈이 받지 못한 답(잘못된 주소 등): 화면은 그대로 두고 까닭만 알린다
                 page = new ConnectPage { problem = e.Message };
             }
-            Program.PrintJson(page.Data());
+            JsonOut.Print(page.Data());
             return 0;
         }
 

@@ -303,7 +303,7 @@ namespace Qaplay.Runner
         {
             if (m_Forward != null && !m_Forward.HasExited && m_ForwardPort == port) return;
             m_Forward?.Dispose();
-            m_Forward = m_Tools.Forward(m_Device, port, Program.AgentPort);
+            m_Forward = m_Tools.Forward(m_Device, port, Defaults.AgentPort);
             m_ForwardPort = port;
         }
 

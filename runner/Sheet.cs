@@ -371,7 +371,7 @@ namespace Qaplay.Runner
                         Console.WriteLine(tc.id + "  rule: " + tc.ruleStatus + "  result: " + Text(tc, config, "result", config.Label("notRun"))
                                           + "  " + Text(tc, config, "content", "").Replace("\n", " "));
                     Console.WriteLine(list.Count + " test case(s) in " + sheet.Where);
-                    if (args.Json) Program.PrintJson(new Dictionary<string, object> { ["sheet"] = sheet.Where, ["cases"] = list.ConvertAll(Data) });
+                    if (args.Json) JsonOut.Print(new Dictionary<string, object> { ["sheet"] = sheet.Where, ["cases"] = list.ConvertAll(Data) });
                     return 0;
                 }
                 case "show":
@@ -381,7 +381,7 @@ namespace Qaplay.Runner
                                ?? throw new UsageException("the sheet has no TC " + args.Paths[1] + ": " + sheet.Where);
                     foreach (KeyValuePair<string, object> cell in tc.cells) Console.WriteLine(cell.Key + ": " + cell.Value);
                     Console.WriteLine("rule: " + tc.ruleStatus + (tc.rules.Count > 0 ? " (" + string.Join(", ", tc.rules) + ")" : ""));
-                    if (args.Json) Program.PrintJson(Data(tc));
+                    if (args.Json) JsonOut.Print(Data(tc));
                     return 0;
                 }
                 case "sync":

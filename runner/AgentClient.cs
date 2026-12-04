@@ -52,7 +52,7 @@ namespace Qaplay.Runner
     }
 
     /// <summary>에이전트와의 연결 하나. 연결된 소켓을 받아(누가 접속을 걸었는지는 GameLink의 일이다) 바로 hello를 보낸다.</summary>
-    sealed class AgentClient : IDisposable
+    sealed class AgentClient : IAgentChannel
     {
         // 명령의 제한 시간(timeoutMs)이 지나고도 이만큼 더 응답이 없으면 응답하지 않는 것으로 본다
         const int ResponseMarginMs = 10000;
@@ -65,10 +65,10 @@ namespace Qaplay.Runner
         long m_FrameChangedAt;
 
         /// <summary>hello의 결과: 앱, 플랫폼, 화면 크기 등.</summary>
-        public readonly Dictionary<string, object> Info;
+        public Dictionary<string, object> Info { get; }
 
         /// <summary>게임에서 난 C# 예외(메시지와 스택). 받은 순서대로 쌓인다. 읽은 쪽이 비운다.</summary>
-        public readonly List<string> Exceptions = new List<string>();
+        public List<string> Exceptions { get; } = new List<string>();
 
         /// <param name="game">게임과 이어진 소켓. 이 연결이 맡아서 닫는다.</param>
         /// <param name="freezeMs">프레임 번호가 이만큼 그대로면 프리징으로 본다.</param>
@@ -84,7 +84,7 @@ namespace Qaplay.Runner
                 Dictionary<string, object> response = Request("hello", new Dictionary<string, object>
                 {
                     ["protocol"] = new Dictionary<string, object> { ["min"] = 1, ["max"] = 1 },
-                    ["client"] = new Dictionary<string, object> { ["name"] = "qaplay-runner", ["version"] = Program.Version },
+                    ["client"] = new Dictionary<string, object> { ["name"] = "qaplay-runner", ["version"] = Defaults.Version },
                 });
                 if (!true.Equals(response["ok"]))
                 {

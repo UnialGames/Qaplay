@@ -221,7 +221,7 @@ namespace Qaplay.Runner
             Console.WriteLine("sheet types: " + string.Join(", ", types));
             List<string> issueTypes = trackers.ConvertAll(tracker => tracker.Type);
             Console.WriteLine("issue trackers: " + (issueTypes.Count == 0 ? "(none: bugs are kept on this PC only)" : string.Join(", ", issueTypes)));
-            if (args.Json) Program.PrintJson(new Dictionary<string, object> { ["folder"] = modules.Folder, ["modules"] = list, ["sheets"] = types, ["issues"] = issueTypes, ["connect"] = ConnectCommand.Flows(flows, modules) });
+            if (args.Json) JsonOut.Print(new Dictionary<string, object> { ["folder"] = modules.Folder, ["modules"] = list, ["sheets"] = types, ["issues"] = issueTypes, ["connect"] = ConnectCommand.Flows(flows, modules) });
             return broken ? 1 : 0;
         }
     }
