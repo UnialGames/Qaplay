@@ -1,6 +1,6 @@
 # 모듈 만들기
 
-러너가 모르는 시트, 이슈 관리 도구, 명령은 모듈로 더한다. 묶음에 든 Excel, Google Sheets, Jira도 모두 모듈이다. 모듈은 러너의 공개된 약속(`qaplay.contract.dll`)만 참조한다. 러너 본체는 고치지 않는다.
+러너가 모르는 시트, 이슈 관리 도구, 명령은 모듈로 더한다. 묶음에 든 Excel, Google Sheets, Jira, Notion도 모두 모듈이다. 모듈은 러너의 공개된 약속(`qaplay.contract.dll`)만 참조한다. 러너 본체는 고치지 않는다.
 
 ## 1. 약속
 

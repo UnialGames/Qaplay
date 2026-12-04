@@ -78,8 +78,9 @@ namespace Qaplay.Editor
             // 4. 버그
             Dictionary<string, object> issues = SettingsFileIO.Part(settings, "issues");
             Add(issues != null ? Mark.Done : Mark.Optional, L("4. Bugs", "4. 버그"),
-                (issues != null ? L("Sent to ", "올리는 곳: ") + SettingsFileIO.Text(issues, "type") + " " + SettingsFileIO.Text(issues, "site") + " " + SettingsFileIO.Text(issues, "project")
-                    : L("Kept on this PC only. Connect Jira to send them there.", "이 PC에만 남습니다. Jira를 이으면 거기에도 올라갑니다."))
+                (issues != null ? L("Sent to ", "올리는 곳: ") + string.Join(" ", new List<string> { "type", "site", "project", "title" }.ConvertAll(key => SettingsFileIO.Text(issues, key))
+                                      .FindAll(text => !string.IsNullOrEmpty(text)))
+                    : L("Kept on this PC only. Connect Jira or Notion to send them there.", "이 PC에만 남습니다. Jira나 Notion을 이으면 거기에도 올라갑니다."))
                 + L(". Testers report with F12 or a three-finger hold (changeable).", ". 테스터는 F12나 세 손가락 누르기로 제보합니다(바꿀 수 있음)."),
                 QaplayPage.Bugs);
 

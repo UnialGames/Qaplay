@@ -8,7 +8,7 @@ namespace Qaplay.Runner
 {
     /// <summary>
     /// 선택 설치 모듈. 러너 옆 modules 폴더의 폴더 하나가 모듈 하나다: modules/xlsx/qaplay.xlsx.dll과 그것이 쓰는 라이브러리들.
-    /// 코어(qaplay)는 외부 라이브러리를 쓰지 않는다. 연동(Excel, Google Sheets, Jira)은 모듈이 공개된 약속(qaplay.contract:
+    /// 코어(qaplay)는 외부 라이브러리를 쓰지 않는다. 연동(Excel, Google Sheets, Jira, Notion)은 모듈이 공개된 약속(qaplay.contract:
     /// ISheetProvider, IIssueTracker, IModuleCommand, IConnectFlow)을 구현해 더한다. 모듈을 빼면 그 연동만 없어지고 나머지는 그대로 돈다.
     /// 러너와 함께 온 모듈은 modules/bundled.txt에 해시가 있다. 그 밖의 모듈은 "밖에서 온 모듈"로 알린다: 러너의 권한으로 돌아 이 PC의 토큰을 읽을 수 있다.
     /// </summary>

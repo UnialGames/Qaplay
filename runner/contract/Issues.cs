@@ -5,7 +5,7 @@ using System.IO;
 namespace Qaplay.Runner
 {
     /// <summary>
-    /// 버그를 올리는 이슈 관리 도구 하나(전략). 모듈이 더한다(Jira 모듈의 jira, 뒤에 Notion).
+    /// 버그를 올리는 이슈 관리 도구 하나(전략). 모듈이 더한다(Jira 모듈의 jira, Notion 모듈의 notion).
     /// 버그 리포트는 늘 이 PC의 폴더(qaplay-bugs)에 있고, 도구를 이으면 거기에도 올라간다. 무엇을 쓸지는 설정의 issues.type이다.
     /// </summary>
     public interface IIssueTracker

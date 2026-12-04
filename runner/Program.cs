@@ -65,7 +65,7 @@ namespace Qaplay.Runner
             "                                       or make a new one (kept in the user folder, never in the settings file; CI: QAPLAY_TOKEN)\n" +
             "  qaplay bugs ...                      bug reports: pull, report, list, show, set, delete, promote, verify (run: qaplay bugs)\n" +
             "      run registers exceptions, crashes and freezes as bugs in --bugs DIR (default qaplay-bugs; \"off\" to disable),\n" +
-            "      and sends them to the issue tracker of the settings (issues: Jira with the Jira module)\n" +
+            "      and sends them to the issue tracker of the settings (issues: Jira or Notion, with their modules)\n" +
             "settings: every command reads qaplay.json in the current folder (or --settings FILE): the target, the rules folders,\n" +
             "  retries, ports and folders, and the sheet. In Unity they are set in Project Settings > qaplay.\n" +
             "  A value given on the command line wins over the file.\n" +

@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Notion 모듈의 자체 검사(qaplay selftest가 부른다). 코어와 모듈을 함께 거쳐 보므로 둘의 안을 본다. 모듈과 같은 폴더(modules/notion)에 들어간다 -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <AssemblyName>qaplay.notion.selftest</AssemblyName>
+    <RootNamespace>Qaplay.Runner</RootNamespace>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <EnableDynamicLoading>true</EnableDynamicLoading>
+    <OutputPath>..\..\..\bin\$(Configuration)\net10.0\modules\notion\</OutputPath>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\qaplay.csproj" Private="false" ExcludeAssets="runtime" />
+    <ProjectReference Include="..\..\..\contract\qaplay.contract.csproj" Private="false" ExcludeAssets="runtime" />
+    <ProjectReference Include="..\qaplay.notion.csproj" Private="false" ExcludeAssets="runtime" />
+  </ItemGroup>
+
+</Project>

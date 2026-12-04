@@ -25,8 +25,8 @@ namespace Qaplay.Editor
                     "qaplay run이 버그를 등록할 때, bugs pull과 verify 뒤에, 그리고 \"지금 보내기\"로 올라갑니다. 상태는 거기서 돌아옵니다. 버그 리포트는 이 PC에도 남습니다."),
                 disconnect = () => L("Stop sending bugs there? The bugs stay on this PC, and the issues already made stay in the tracker.",
                     "더는 거기로 버그를 보내지 않을까요? 버그는 이 PC에 남고, 이미 만든 이슈는 그쪽에 남습니다."),
-                noKinds = () => L("Issue trackers (Jira) come as modules of the runner, and the runner on this PC has none. The runner comes with its modules folder.",
-                    "이슈 관리 도구(Jira)는 러너의 모듈로 들어가는데, 이 PC의 러너에는 없습니다. 러너를 받을 때 modules 폴더가 함께 옵니다."),
+                noKinds = () => L("Issue trackers (Jira, Notion) come as modules of the runner, and the runner on this PC has none. The runner comes with its modules folder.",
+                    "이슈 관리 도구(Jira, Notion)는 러너의 모듈로 들어가는데, 이 PC의 러너에는 없습니다. 러너를 받을 때 modules 폴더가 함께 옵니다."),
                 buttons = SendNow,
             });
         }

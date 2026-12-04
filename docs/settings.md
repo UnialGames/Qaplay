@@ -12,7 +12,7 @@ Unity의 다른 설정(예: Services 아래의 Ads Mediation, Diagnostics)처럼
 | 1. 게임과 실행 | QA 빌드(플랫폼마다 에이전트를 넣을지, 켜면 `QAPLAY` 심벌), 게임을 어디서 돌릴지(에디터 Play, PC 빌드의 `.exe`와 실행 인자, Android의 패키지 이름과 기기, iOS의 번들 ID와 기기), 규칙 폴더, 연결 방향(러너가 게임에 접속할지 게임이 러너에 접속할지, 뒤쪽이면 이 PC의 주소와 포트와 토큰), UI 시스템(uGUI, UI Toolkit 가운데 쓸 것), 실행 값(다시 돌리는 횟수, 프리징으로 보는 시간, 게임이 뜨기를 기다리는 시간, 포트), 자동 탐색(고르는 방법, 횟수, 누르지 않을 요소) |
 | 2. TC 시트 | 시트의 종류(Google Sheets, Excel, CSV)를 고르고 잇는다([시트 연동](sheet.md) 6절). 골라서 쓴다 |
 | 3. 결과와 리포트 | 실행 리포트 폴더, 얼마나 둘지(요약, 통과한 규칙의 증거, 실패한 규칙의 증거, 조건을 붙인 규칙. [실행 리포트](reports.md) 3절), 대시보드(열기, 화면의 언어, 추이에 쓰는 실행 수와 측정값, 포트) |
-| 4. 버그 | 버그 리포트 폴더, 테스터가 제보하는 방법(키, 손가락 수, 시간. QA 빌드에는 빌드할 때 들어간다), 버그를 올릴 곳(사용하지 않음, Jira. [버그 리포트](bugs.md) 9절) |
+| 4. 버그 | 버그 리포트 폴더, 테스터가 제보하는 방법(키, 손가락 수, 시간. QA 빌드에는 빌드할 때 들어간다), 버그를 올릴 곳(사용하지 않음, Jira, Notion. [버그 리포트](bugs.md) 9절, 10절) |
 | 5. 배치 검사 예외 | 의도한 겹침과 넘침. 등록된 예외의 사유를 고치고 뺀다. Play 중이면 지금 화면의 문제를 찾아 사유와 함께 등록한다. 필요할 때만 |
 | Preferences > qaplay | 이 PC에서만: qaplay 화면의 언어, 러너(qaplay.exe)의 위치. 파일에 들어가지 않는다 |
 
@@ -82,7 +82,7 @@ qaplay settings                  지금 쓰이는 값과 그 값이 어디서 �
 | `explore.strategy` | 자동 탐색이 다음에 누를 것을 고르는 방법: `guided`(덜 눌러 본 것 먼저), `random`([자동 탐색](explore.md)) | `--strategy` | `guided` |
 | `explore.steps`, `explore.depth`, `explore.replays` | 자동 탐색이 누르는 횟수, 처음 상태로 돌아가는 간격, 찾은 것 하나를 확인하고 줄일 때 다시 돌리는 횟수의 한도 | `--steps`, `--depth`, `--replays` | 200, 25, 30 |
 | `explore.avoid` | 자동 탐색이 절대 누르지 않을 요소들(그 안쪽 포함). 요소마다 `id`, `name`, `text`, `type` 가운데 적은 것이 모두 맞아야 걸린다: `[{ "id": "shop.pay" }, { "text": "로그아웃" }]` | | 없음 |
-| `issues` | 버그를 올리는 이슈 관리 도구: `type`(`jira`)과 그 도구의 값(`site`, `project`, `issueType`). 토큰은 넣지 않는다 | | 없음(이 PC에만) |
+| `issues` | 버그를 올리는 이슈 관리 도구: `type`(`jira`, `notion`)과 그 도구의 값(Jira는 `site`, `project`, `issueType`, Notion은 `dataSource`, `status`). 토큰은 넣지 않는다 | | 없음(이 PC에만) |
 | `ui` | qaplay가 읽고 누를 UI 시스템: `["ugui"]`, `["uitk"]`, 또는 둘 다. 게임 안의 에이전트가 읽는다 | | 등록된 것 모두 |
 | `bugReport.key` | 테스터가 제보하는 키(Input System의 키 이름: `F12`, `F10`, `Backquote` 등). `none`이면 키로는 하지 않는다 | | `F12` |
 | `bugReport.fingers`, `bugReport.seconds` | 화면을 몇 손가락으로 몇 초 누르면 제보하는지. `fingers`가 0이면 손가락으로는 하지 않는다 | | 3, 1 |

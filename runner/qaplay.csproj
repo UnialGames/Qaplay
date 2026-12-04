@@ -41,6 +41,7 @@
     <InternalsVisibleTo Include="qaplay.xlsx.selftest" />
     <InternalsVisibleTo Include="qaplay.google.selftest" />
     <InternalsVisibleTo Include="qaplay.jira.selftest" />
+    <InternalsVisibleTo Include="qaplay.notion.selftest" />
   </ItemGroup>
 
   <!--

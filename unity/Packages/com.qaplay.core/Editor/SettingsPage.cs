@@ -40,7 +40,7 @@ namespace Qaplay.Editor
             [QaplayPage.Game] = new[] { "QAPLAY", "QA build", "Android", "iOS", "device", "PC build", "rules", "retries", "port", "uGUI", "UI Toolkit", "connection", "token", "remote", "explore", "crash" },
             [QaplayPage.Sheet] = new[] { "sheet", "Google Sheets", "Excel", "CSV", "TC" },
             [QaplayPage.Reports] = new[] { "reports", "retention", "dashboard", "trend" },
-            [QaplayPage.Bugs] = new[] { "bugs", "F12", "Jira", "issue", "report" },
+            [QaplayPage.Bugs] = new[] { "bugs", "F12", "Jira", "Notion", "issue", "report" },
             [QaplayPage.Layout] = new[] { "layout", "overlap", "overflow", "exceptions" },
         };
 
