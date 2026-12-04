@@ -79,14 +79,14 @@ namespace Qaplay.Runner
 
             public string Saved(string name) => name == null ? null : Path.GetFullPath(Path.Combine(artifacts, name));
 
-            /// <summary>에이전트가 hello에 답할 때까지 기다린다. 게임이 그 사이에 끝나면(exited가 종료 코드를 주면) 바로 알린다.</summary>
-            public void WaitForAgent(Func<int?> exited)
+            /// <summary>에이전트가 hello에 답할 때까지 기다린다. 게임이 그 사이에 끝나면(exited가 어떻게 끝났는지를 주면) 바로 알린다.</summary>
+            public void WaitForAgent(Func<string> exited)
             {
                 long deadline = Environment.TickCount64 + seconds * 1000L;
                 while (true)
                 {
-                    int? code = exited();
-                    if (code != null) throw new IOException("the game exited while starting (exit code " + code + ")");
+                    string how = exited();
+                    if (how != null) throw new IOException("the game exited while starting (" + how + ")");
                     try
                     {
                         // 포트가 열렸는지가 아니라 에이전트가 hello에 답하는지를 본다(adb forward는 앱이 없어도 접속을 받는다)
@@ -146,7 +146,7 @@ namespace Qaplay.Runner
             m_Process = Process.Start(start);
             m_Process.BeginOutputReadLine();
             m_Process.BeginErrorReadLine();
-            m_Launch.WaitForAgent(() => HasExited ? m_Process.ExitCode : (int?)null);
+            m_Launch.WaitForAgent(() => HasExited ? "exit code " + m_Process.ExitCode : null);
         }
 
         public override bool LooksCrashed()
@@ -212,6 +212,8 @@ namespace Qaplay.Runner
         readonly AndroidTools m_Tools;
         readonly string m_Device, m_Package;
         readonly Launching m_Launch;
+        // 이번에 띄운 앱이 떠 있는 것을 본 적이 있는지. 띄우자마자는 프로세스가 아직 없을 수 있어, 본 뒤에 없어져야 끝난 것이다
+        bool m_Launched, m_Seen;
 
         public AndroidTarget(AndroidTools tools, string device, string package, Launching launch)
         {
@@ -222,6 +224,26 @@ namespace Qaplay.Runner
         }
 
         public override bool CanLaunch => m_Package != null;
+
+        /// <summary>러너가 띄운 앱의 프로세스가 떠 있다가 없어졌는지. adb가 답하지 못하면(기기가 빠졌다) 알 수 없어 false다.</summary>
+        public override bool HasExited
+        {
+            get
+            {
+                if (!m_Launched) return false;
+                try
+                {
+                    // pidof는 찾지 못하면 1로 끝난다. 그것은 실패가 아니라 "없음"이다
+                    bool running = Run("shell", "pidof " + m_Package + " || true").Trim().Length > 0;
+                    m_Seen |= running;
+                    return m_Seen && !running;
+                }
+                catch (UsageException)
+                {
+                    return false;
+                }
+            }
+        }
 
         string Run(params string[] arguments)
         {
@@ -241,8 +263,10 @@ namespace Qaplay.Runner
             // 이미 떠 있는 앱은 monkey가 앞으로 가져오기만 한다. 처음 상태에서 시작하도록 먼저 끝낸다
             Run("shell", "am", "force-stop", m_Package);
             PreventDialogs();
+            m_Launched = true;
+            m_Seen = false;
             Run("shell", "monkey", "-p", m_Package, "-c", "android.intent.category.LAUNCHER", "1");
-            m_Launch.WaitForAgent(() => null);
+            m_Launch.WaitForAgent(() => HasExited ? "the app's process is gone" : null);
         }
 
         // OS가 띄우는 창은 게임 밖이라 에이전트가 누를 수 없고, 떠 있는 동안 게임이 멈춰 러너가 붙지 못한다.
@@ -277,9 +301,11 @@ namespace Qaplay.Runner
         public override string Stop(string saveLogAs, bool crashed)
         {
             if (m_Package == null) return null;
+            if (HasExited) ExitNote = "the app's process ended on " + m_Device;
             string saved = m_Launch.Saved(saveLogAs);
             if (saved != null) File.WriteAllText(saved, Run("logcat", "-d"));
             Run("shell", "am", "force-stop", m_Package);
+            m_Launched = false;
             return saved;
         }
 

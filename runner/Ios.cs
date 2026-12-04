@@ -314,7 +314,7 @@ namespace Qaplay.Runner
             m_App?.Dispose();
             // 실행 인자는 주지 않는다(Android와 같다): 기기의 게임은 빌드에 든 설정대로 기다리거나 접속해 온다
             m_App = m_Tools.Launch(m_Device, m_Bundle, LogPath);
-            m_Launch.WaitForAgent(() => m_App.HasExited ? Failed() : (int?)null);
+            m_Launch.WaitForAgent(() => m_App.HasExited ? "exit code " + Failed() : null);
         }
 
         // 띄우지 못했으면(앱이 없다, 기기가 잠겼다) 도구가 한 말을 그대로 알린다

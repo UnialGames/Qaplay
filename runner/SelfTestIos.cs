@@ -36,12 +36,15 @@ namespace Qaplay.Runner
         {
             public readonly List<string> calls = new List<string>();
             public string logcat = "";
+            /// <summary>pidof가 돌려줄 것(앱의 프로세스 번호, 떠 있지 않으면 빈 것). 부를 때마다 묻는다.</summary>
+            public Func<string> pidof = () => "1234\n";
 
             public override string Run(params string[] arguments)
             {
                 string line = string.Join(" ", arguments);
                 calls.Add(line);
                 if (line.EndsWith("logcat -d", StringComparison.Ordinal)) return logcat;
+                if (line.Contains("pidof")) return pidof();
                 if (line.Contains("dumpsys package")) return "requested permissions:\n  android.permission.CAMERA\ninstall permissions:\n";
                 return "";
             }
@@ -233,6 +236,10 @@ namespace Qaplay.Runner
                 Check(cleared > 0 && cleared < stopped && stopped < started, "the log is cleared and the app stopped before it is started: " + string.Join(" | ", adb.calls));
                 Check(adb.calls.Exists(c => c.Contains("pm grant com.game android.permission.CAMERA")), "the permissions it asks for are given first (no dialog over the game)");
                 Check(!phone.LooksCrashed(), "an app that left no crash in the log has not crashed");
+                Check(!phone.HasExited, "an app that is running has not exited");
+                adb.pidof = () => "";
+                Check(phone.HasExited, "an app whose process is gone has exited (serve reports it)");
+                adb.pidof = () => "1234\n";
                 adb.logcat = "I/Unity: started\nE/AndroidRuntime: FATAL EXCEPTION: main\n";
                 Check(phone.LooksCrashed(), "a FATAL EXCEPTION in the log is a crash");
                 adb.calls.Clear();
@@ -243,6 +250,19 @@ namespace Qaplay.Runner
                 adb.calls.Clear();
                 watchingPhone.Launch();
                 Check(adb.calls.Count == 0 && watchingPhone.Stop("x.log", false) == null, "without a package it only attaches");
+                Check(!watchingPhone.HasExited, "and an app it did not start is never said to have exited");
+
+                // ---- 뜨다가 죽은 앱: launch-seconds를 다 기다리지 않고 바로 알린다. 뜨기 전(프로세스가 아직 없을 때)은 죽은 것이 아니다 ----
+                int asked = 0;
+                adb.pidof = () => (++asked) switch { 1 => "", 2 => "1234\n", _ => "" };
+                var dying = new AndroidTarget(adb, "emulator-5554", "com.game", new GameTarget.Launching(args, GameLink.From(args), nobody));
+                long began = Environment.TickCount64;
+                try { dying.Launch(); Check(false, "an app that dies while starting is reported"); }
+                catch (IOException e)
+                {
+                    Check(e.Message.Contains("exited while starting") && Environment.TickCount64 - began < 1500,
+                        "at once, not after launch-seconds: " + e.Message + " (" + (Environment.TickCount64 - began) + " ms)");
+                }
             }
             finally
             {
