@@ -475,7 +475,7 @@ public class RunnerTests
 
     // 러너 옆 modules 폴더의 모듈: Excel과 Google Sheets는 거기서 온다. 설정 화면은 이 목록으로 없는 모듈을 안내한다
     [UnityTest]
-    public IEnumerator Modules_ExcelGoogleAndJiraComeAsModulesOfTheRunner()
+    public IEnumerator Modules_SheetsAndIssueTrackersComeAsModulesOfTheRunner()
     {
         yield return RunQaplay("modules", "--json");
         Assert.AreEqual(0, m_ExitCode, m_Output);
@@ -483,9 +483,10 @@ public class RunnerTests
         StringAssert.EndsWith("modules", (string)StdoutJson["folder"]);
         StringAssert.Contains("google: sheet google, command tc key", m_Output);
         StringAssert.Contains("xlsx: sheet xlsx", m_Output);
-        // Jira 모듈: 이슈 관리 도구와 그 준비 명령
-        CollectionAssert.AreEqual(new object[] { "jira" }, (List<object>)StdoutJson["issues"], m_Output);
+        // Jira 모듈과 Notion 모듈: 이슈 관리 도구. Jira는 준비 명령도 더한다
+        CollectionAssert.AreEqual(new object[] { "jira", "notion" }, (List<object>)StdoutJson["issues"], m_Output);
         StringAssert.Contains("jira: issues jira, command bugs jira", m_Output);
+        StringAssert.Contains("notion: issues notion, connect notion", m_Output);
     }
 
     // Excel 시트(xlsx)도 같은 일을 한다. 저장소의 샘플(samples/sheet-xlsx)을 쓰고, 적힌 것은 러너로 다시 읽어 확인한다
