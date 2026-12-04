@@ -489,11 +489,9 @@ namespace Qaplay.Runner
         static int Devices(Args args)
         {
             // iOS 기기도 같은 모양으로 낸다(시리얼 자리에 UDID, 모델 자리에 기기의 이름, 쓸 수 있으면 state가 device). 설정 화면이 같은 코드로 읽는다
-            List<Adb.Device> devices = args.Get("platform", Defaults.Platform) == "ios"
-                ? IosTools.From(args).Devices().ConvertAll(d => new Adb.Device { serial = d.udid, state = d.ready ? "device" : d.state, model = d.name })
-                : Adb.Parse(Adb.Run(Adb.Find(args.Get("adb", null)), "devices", "-l"));
+            List<AndroidTools.Device> devices = Platform.Device(args.Get("platform", Defaults.Platform)).Devices(args);
             if (devices.Count == 0) Console.WriteLine("no devices");
-            foreach (Adb.Device device in devices)
+            foreach (AndroidTools.Device device in devices)
                 Console.WriteLine(device.serial + "\t" + device.state + "\t" + device.model);
             // 설정 화면이 기기 목록을 보여 줄 때 쓴다
             if (args.Json)

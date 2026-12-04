@@ -47,15 +47,21 @@ namespace Qaplay.Runner
                 File.WriteAllText(adb, "");
                 GameTarget Pick(params string[] argv) => GameTarget.From(new Args(argv), GameLink.From(new Args(argv)), null);
 
+                // ---- 종류의 등록부: Unity와 같이 쓰는 이름 목록과 같다 ----
+                Check(string.Join(",", Array.ConvertAll(Platform.All, p => p.Name)) == string.Join(",", SettingsSchema.TargetKinds), "every target kind in the schema has a platform, in the same order");
+                Check(Platform.Device("ios") is IosPlatform && Platform.Named("tv") == null, "platforms are found by name");
+                try { Platform.Device("pc"); Check(false, "pc is not a device"); }
+                catch (UsageException e) { Check(e.Message == "--platform must be android or ios", "and says which are: " + e.Message); }
+
                 // ---- 대상 고르기 ----
                 GameTarget attached = Pick("run");
-                Check(attached is AttachedTarget && !attached.CanLaunch && attached.Kind == "editor", "nothing given: attach to the game that is running");
+                Check(attached is AttachedTarget && !attached.CanLaunch, "nothing given: attach to the game that is running");
                 GameTarget pc = Pick("run", "--app", Path.Combine(folder, "missing.exe"));
                 Check(pc is PcBuildTarget && pc.CanLaunch, "--app: a PC build the runner starts");
                 try { pc.Launch(); Check(false, "a build that is not there cannot be started"); }
                 catch (UsageException e) { Check(e.Message.StartsWith("no such file"), "and it says so when starting, not when attaching"); }
                 GameTarget android = Pick("run", "--device", "emulator-5554", "--package", "com.game", "--adb", adb);
-                Check(android is AndroidTarget && android.CanLaunch && android.Kind == "android", "--device and --package: an Android app the runner starts");
+                Check(android is AndroidTarget && android.CanLaunch, "--device and --package: an Android app the runner starts");
                 GameTarget running = Pick("run", "--device", "emulator-5554", "--adb", adb);
                 Check(running is AndroidTarget && !running.CanLaunch, "--device alone: attach to the app running on the device");
                 Check(running.Stop("x.log", false) == null, "an attached target has nothing to stop");

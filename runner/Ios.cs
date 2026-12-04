@@ -47,7 +47,7 @@ namespace Qaplay.Runner
 
         public static IosTools From(Args args) => new XcodeTools(args.Get("iproxy", null));
 
-        /// <summary>쓸 수 있는 기기가 하나뿐이면 그 UDID. 없거나 여럿이면 무엇을 하면 되는지와 함께 알린다(Adb.Only와 같다).</summary>
+        /// <summary>쓸 수 있는 기기가 하나뿐이면 그 UDID. 없거나 여럿이면 무엇을 하면 되는지와 함께 알린다(AndroidTools.Only와 같다).</summary>
         public static string Only(List<Device> devices)
         {
             List<Device> ready = devices.FindAll(d => d.ready);
@@ -291,7 +291,6 @@ namespace Qaplay.Runner
             m_Launch = launch;
         }
 
-        public override string Kind => "ios";
         public override bool CanLaunch => m_Bundle != null;
         // 앱의 콘솔을 쥔 도구가 끝났으면 앱이 끝난 것이다
         public override bool HasExited => m_App != null && m_App.HasExited;

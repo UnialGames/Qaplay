@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using UnityEditor;
-using UnityEditor.Build;
 using UnityEngine;
 using static Qaplay.Editor.QaplayUi;
 
@@ -27,8 +26,7 @@ namespace Qaplay.Editor
         // 설정이 바뀌면 앞서 확인한 것은 맞지 않을 수 있다
         protected override void Reloaded() => m_Problems = null;
 
-        static bool QaBuild(string kind) =>
-            QaBuildSymbol.On(kind == "android" ? NamedBuildTarget.Android : kind == "ios" ? NamedBuildTarget.iOS : NamedBuildTarget.Standalone);
+        static bool QaBuild(string kind) => QaBuildSymbol.On(TargetKind.Of(kind).Build);
 
         /// <summary>러너를 받아 설치한다(시작하기와 Preferences의 "설치" 버튼). 진행을 보여 주고, 안 되면 까닭을 알린다.</summary>
         internal static void InstallRunner()

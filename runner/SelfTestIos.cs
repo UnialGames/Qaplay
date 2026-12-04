@@ -31,6 +31,22 @@ namespace Qaplay.Runner
             public void Dispose() => disposed = true;
         }
 
+        /// <summary>가짜 adb: 받은 명령을 적고, 로그와 권한 목록은 정해 둔 것을 돌려준다.</summary>
+        sealed class FakeAdb : AndroidTools
+        {
+            public readonly List<string> calls = new List<string>();
+            public string logcat = "";
+
+            public override string Run(params string[] arguments)
+            {
+                string line = string.Join(" ", arguments);
+                calls.Add(line);
+                if (line.EndsWith("logcat -d", StringComparison.Ordinal)) return logcat;
+                if (line.Contains("dumpsys package")) return "requested permissions:\n  android.permission.CAMERA\ninstall permissions:\n";
+                return "";
+            }
+        }
+
         sealed class FakeTools : IosTools
         {
             public readonly List<string> calls = new List<string>();
@@ -93,7 +109,7 @@ namespace Qaplay.Runner
 
                 // ---- 대상 고르기: --platform ios ----
                 GameTarget ios = Pick("run", "--platform", "ios", "--device", "00008110-000A", "--package", "com.game");
-                Check(ios is IosTarget && ios.CanLaunch && ios.Kind == "ios", "--platform ios with a device and a bundle ID: an iOS app the runner starts");
+                Check(ios is IosTarget && ios.CanLaunch, "--platform ios with a device and a bundle ID: an iOS app the runner starts");
                 GameTarget attached = Pick("run", "--platform", "ios", "--device", "00008110-000A");
                 Check(attached is IosTarget && !attached.CanLaunch, "without a bundle ID: attach to the app running on the device");
                 Check(Pick("run", "--device", "emulator-5554", "--adb", Path.Combine(folder, "adb")) is AndroidTarget, "a device without --platform is still Android");
@@ -205,6 +221,28 @@ namespace Qaplay.Runner
                 Args android = With("run", "--platform", "android", "--device", "emulator-5554");
                 Check(android.Get("package", null) == null && android.Get("platform", null) == "android", "an Android device on the command line drops the ios values");
                 Check(With("run", "--app", "Game.exe").Get("device", null) == null, "--app on the command line drops the ios target");
+
+                // ---- Android도 도구를 받는다: 포트 잇기, 처음 상태에서 띄우기, 크래시 판정, 로그 남기기 ----
+                var adb = new FakeAdb();
+                var phone = new AndroidTarget(adb, "emulator-5554", "com.game", new GameTarget.Launching(args, GameLink.From(args), connect));
+                phone.Prepare(27275);
+                Check(adb.calls[0] == "-s emulator-5554 forward tcp:27275 tcp:" + Defaults.AgentPort, "the port is forwarded to the agent's port on the device");
+                phone.Launch();
+                int cleared = adb.calls.IndexOf("-s emulator-5554 logcat -c"), stopped = adb.calls.IndexOf("-s emulator-5554 shell am force-stop com.game");
+                int started = adb.calls.IndexOf("-s emulator-5554 shell monkey -p com.game -c android.intent.category.LAUNCHER 1");
+                Check(cleared > 0 && cleared < stopped && stopped < started, "the log is cleared and the app stopped before it is started: " + string.Join(" | ", adb.calls));
+                Check(adb.calls.Exists(c => c.Contains("pm grant com.game android.permission.CAMERA")), "the permissions it asks for are given first (no dialog over the game)");
+                Check(!phone.LooksCrashed(), "an app that left no crash in the log has not crashed");
+                adb.logcat = "I/Unity: started\nE/AndroidRuntime: FATAL EXCEPTION: main\n";
+                Check(phone.LooksCrashed(), "a FATAL EXCEPTION in the log is a crash");
+                adb.calls.Clear();
+                string phoneLog = phone.Stop("rule.crash.log", true);
+                Check(phoneLog == Path.Combine(folder, "rule.crash.log") && File.ReadAllText(phoneLog).Contains("FATAL EXCEPTION"), "the device log is saved under the name asked for");
+                Check(adb.calls[^1] == "-s emulator-5554 shell am force-stop com.game", "and the app is stopped");
+                var watchingPhone = new AndroidTarget(adb, "emulator-5554", null, new GameTarget.Launching(args, GameLink.From(args), connect));
+                adb.calls.Clear();
+                watchingPhone.Launch();
+                Check(adb.calls.Count == 0 && watchingPhone.Stop("x.log", false) == null, "without a package it only attaches");
             }
             finally
             {

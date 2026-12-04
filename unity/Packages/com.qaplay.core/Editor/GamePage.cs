@@ -11,9 +11,6 @@ namespace Qaplay.Editor
     // 설정 화면 "1. 게임과 실행": QA 빌드, 실행 대상, 규칙 폴더, 실행 값. 연결 방향과 UI 시스템은 GamePage.Agent, 자동 탐색은 GamePage.Explore에 있다
     sealed partial class GamePage : SettingsPage
     {
-        // 선택지, 기본값, 범위는 러너와 같이 쓰는 SettingsSchema에 있다. 여기에는 보이는 말만 둔다
-        static readonly string[] Kinds = SettingsSchema.TargetKinds;
-
         static readonly (string label, NamedBuildTarget target)[] Platforms =
         {
             ("PC (Windows, Mac, Linux)", NamedBuildTarget.Standalone), ("Android", NamedBuildTarget.Android), ("iOS", NamedBuildTarget.iOS),
@@ -63,79 +60,60 @@ namespace Qaplay.Editor
         {
             Title(L("Where the game runs", "게임을 어디서 돌릴지"));
             Dictionary<string, object> target = Part(m_Settings, "target");
-            string kind = Text(target, "kind");
-            int index = Mathf.Max(0, Array.IndexOf(Kinds, kind.Length == 0 ? "editor" : kind));
-            int picked = GUILayout.Toolbar(index, new[] { L("Editor (Play)", "에디터(Play)"), L("PC build", "PC 빌드"), "Android", "iOS" }, GUILayout.Height(24));
+            TargetKind kind = TargetKind.Of(Text(target, "kind"));
+            int index = Array.IndexOf(TargetKind.All, kind);
+            int picked = GUILayout.Toolbar(index, Array.ConvertAll(TargetKind.All, k => k.Label), GUILayout.Height(24));
             if (picked != index)
             {
-                Change(json => Section(json, "target")["kind"] = Kinds[picked]);
+                TargetKind now = TargetKind.All[picked];
+                Change(json => Section(json, "target")["kind"] = now.Name);
                 // 기기 목록은 플랫폼마다 다르다: 바꾸면 다시 찾는다
                 m_Devices = null;
                 m_DevicesError = null;
-                if (Kinds[picked] == "android" || Kinds[picked] == "ios") RefreshDevices(Kinds[picked]);
+                if (now.IsDevice) RefreshDevices(now);
                 return;
             }
 
-            switch (Kinds[index])
+            Hint(kind.Hint);
+            if (kind == TargetKind.Pc) DrawBuild(target);
+            if (kind.IsDevice)
             {
-                case "editor":
-                    Hint(L("The runner attaches to the game you start with Play in this editor.", "러너가 이 에디터에서 Play로 띄운 게임에 붙습니다."));
-                    break;
-                case "pc":
-                {
-                    Hint(L("The runner starts this build, and starts it again after a crash or a freeze.", "러너가 이 빌드를 띄우고, 죽거나 멈추면 다시 띄웁니다."));
-                    using (new EditorGUILayout.HorizontalScope())
-                    {
-                        string app = EditorGUILayout.DelayedTextField(L("Build to start (.exe)", "띄울 빌드(.exe)"), Text(target, "app"));
-                        if (app != Text(target, "app")) Change(json => Section(json, "target")["app"] = app.Trim());
-                        if (GUILayout.Button(L("Pick...", "고르기..."), GUILayout.Width(70)))
-                        {
-                            string file = EditorUtility.OpenFilePanel(L("Build to start", "띄울 빌드"), ProjectFolder, Application.platform == RuntimePlatform.WindowsEditor ? "exe" : "");
-                            if (file.Length > 0) Change(json => Section(json, "target")["app"] = Relative(file));
-                            GUI.FocusControl(null);
-                        }
-                        string last = EditorUserBuildSettings.GetBuildLocation(BuildTarget.StandaloneWindows64);
-                        using (new EditorGUI.DisabledScope(string.IsNullOrEmpty(last)))
-                            if (GUILayout.Button(L("Last build", "마지막 빌드"), GUILayout.Width(90)))
-                            {
-                                Change(json => Section(json, "target")["app"] = Relative(last));
-                                GUI.FocusControl(null);
-                            }
-                    }
-                    string args = EditorGUILayout.DelayedTextField(L("Extra arguments", "덧붙일 실행 인자"), Text(target, "appArgs"));
-                    if (args != Text(target, "appArgs")) Change(json => Section(json, "target")["appArgs"] = args.Trim());
-                    break;
-                }
-                case "android":
-                {
-                    Hint(L("The runner installs nothing: install the QA build first. It starts the app, and starts it again after a crash or a freeze.",
-                        "러너는 설치하지 않습니다: QA 빌드를 먼저 설치하세요. 러너가 앱을 띄우고, 죽거나 멈추면 다시 띄웁니다."));
-                    DrawPackage(target, L("App's package name", "앱의 패키지 이름"), NamedBuildTarget.Android);
-                    DrawDevice(target, "android");
-                    break;
-                }
-                case "ios":
-                {
-                    Hint(L("Needs a Mac with Xcode 16 or later and iproxy (brew install libimobiledevice), and a device with iOS 17 or later connected by cable. "
-                           + "The runner installs nothing: install the QA build first (Xcode). It starts the app, and starts it again after a crash or a freeze. "
-                           + "A permission prompt of iOS cannot be answered by the runner: answer it once by hand.",
-                        "Xcode 16 이상과 iproxy(brew install libimobiledevice)가 있는 Mac, 케이블로 연결한 iOS 17 이상의 기기가 필요합니다. "
-                        + "러너는 설치하지 않습니다: QA 빌드를 먼저 설치하세요(Xcode). 러너가 앱을 띄우고, 죽거나 멈추면 다시 띄웁니다. "
-                        + "iOS가 띄우는 권한 창은 러너가 누를 수 없습니다: 처음 한 번 직접 눌러 두세요."));
-                    DrawPackage(target, L("App's bundle ID", "앱의 번들 ID"), NamedBuildTarget.iOS);
-                    DrawDevice(target, "ios");
-                    break;
-                }
+                DrawPackage(target, kind);
+                DrawDevice(target, kind);
             }
         }
 
-        void DrawPackage(Dictionary<string, object> target, string label, NamedBuildTarget platform)
+        void DrawBuild(Dictionary<string, object> target)
         {
             using (new EditorGUILayout.HorizontalScope())
             {
-                string package = EditorGUILayout.DelayedTextField(label, Text(target, "package"));
+                string app = EditorGUILayout.DelayedTextField(L("Build to start (.exe)", "띄울 빌드(.exe)"), Text(target, "app"));
+                if (app != Text(target, "app")) Change(json => Section(json, "target")["app"] = app.Trim());
+                if (GUILayout.Button(L("Pick...", "고르기..."), GUILayout.Width(70)))
+                {
+                    string file = EditorUtility.OpenFilePanel(L("Build to start", "띄울 빌드"), ProjectFolder, Application.platform == RuntimePlatform.WindowsEditor ? "exe" : "");
+                    if (file.Length > 0) Change(json => Section(json, "target")["app"] = Relative(file));
+                    GUI.FocusControl(null);
+                }
+                string last = EditorUserBuildSettings.GetBuildLocation(BuildTarget.StandaloneWindows64);
+                using (new EditorGUI.DisabledScope(string.IsNullOrEmpty(last)))
+                    if (GUILayout.Button(L("Last build", "마지막 빌드"), GUILayout.Width(90)))
+                    {
+                        Change(json => Section(json, "target")["app"] = Relative(last));
+                        GUI.FocusControl(null);
+                    }
+            }
+            string args = EditorGUILayout.DelayedTextField(L("Extra arguments", "덧붙일 실행 인자"), Text(target, "appArgs"));
+            if (args != Text(target, "appArgs")) Change(json => Section(json, "target")["appArgs"] = args.Trim());
+        }
+
+        void DrawPackage(Dictionary<string, object> target, TargetKind kind)
+        {
+            using (new EditorGUILayout.HorizontalScope())
+            {
+                string package = EditorGUILayout.DelayedTextField(kind.App, Text(target, "package"));
                 if (package != Text(target, "package")) Change(json => Section(json, "target")["package"] = package.Trim());
-                string own = PlayerSettings.GetApplicationIdentifier(platform);
+                string own = PlayerSettings.GetApplicationIdentifier(kind.Build);
                 if (GUILayout.Button(L("This project's", "이 프로젝트의 것"), GUILayout.Width(120)))
                 {
                     Change(json => Section(json, "target")["package"] = own);
@@ -144,7 +122,7 @@ namespace Qaplay.Editor
             }
         }
 
-        void DrawDevice(Dictionary<string, object> target, string platform)
+        void DrawDevice(Dictionary<string, object> target, TargetKind kind)
         {
             string device = Text(target, "device");
             var options = new List<string> { L("The one connected (pick it each time)", "연결된 기기 하나(실행할 때마다 찾음)") };
@@ -155,18 +133,17 @@ namespace Qaplay.Editor
                 int index = device.Length == 0 ? 0 : options.IndexOf(device);
                 int picked = EditorGUILayout.Popup(L("Device", "기기"), index, options.ToArray());
                 if (picked != index) Change(json => Section(json, "target")["device"] = picked == 0 ? "" : options[picked]);
-                if (GUILayout.Button(L("Refresh", "새로고침"), GUILayout.Width(90))) RefreshDevices(platform);
+                if (GUILayout.Button(L("Refresh", "새로고침"), GUILayout.Width(90))) RefreshDevices(kind);
             }
             Hint(L("Leave it on \"the one connected\" when each PC has its own device: the settings file is shared by the team.",
                 "PC마다 기기가 다르면 \"연결된 기기 하나\"로 두세요: 설정 파일은 팀이 함께 씁니다."));
             if (m_DevicesError != null) EditorGUILayout.HelpBox(m_DevicesError, MessageType.Warning);
         }
 
-        void RefreshDevices(string platform)
+        void RefreshDevices(TargetKind kind)
         {
-            bool ios = platform == "ios";
             m_DevicesError = null;
-            QaplayRunner.Result result = Call(L("Looking for devices...", "기기를 찾는 중..."), "devices", "--platform", platform, "--json");
+            QaplayRunner.Result result = Call(L("Looking for devices...", "기기를 찾는 중..."), "devices", "--platform", kind.Name, "--json");
             List<RunnerAnswers.Device> devices = RunnerAnswers.Devices(result);
             m_Devices = new List<string>();
             if (devices == null)
@@ -177,15 +154,9 @@ namespace Qaplay.Editor
             foreach (RunnerAnswers.Device device in devices)
             {
                 m_Devices.Add(device.serial);
-                if (!device.Ready)
-                    m_DevicesError = device.serial + ": " + device.state
-                                     + (ios ? L(" (unlock it and trust this Mac)", " (기기의 잠금을 풀고 이 Mac을 신뢰하세요)")
-                                            : L(" (unlock it and allow USB debugging)", " (기기의 잠금을 풀고 USB 디버깅을 허용하세요)"));
+                if (!device.Ready) m_DevicesError = device.serial + ": " + device.state + kind.NotReady;
             }
-            if (m_Devices.Count == 0)
-                m_DevicesError = ios
-                    ? L("No device is connected. Connect one with a cable, unlock it and trust this Mac.", "연결된 기기가 없습니다. 케이블로 연결하고, 잠금을 풀고, 이 Mac을 신뢰하세요.")
-                    : L("No device is connected. Connect one with USB debugging on, or start the emulator.", "연결된 기기가 없습니다. USB 디버깅을 켠 기기를 연결하거나 에뮬레이터를 띄우세요.");
+            if (m_Devices.Count == 0) m_DevicesError = kind.NoDevice;
         }
 
         // ---- 규칙 폴더 ----

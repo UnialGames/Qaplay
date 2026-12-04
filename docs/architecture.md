@@ -41,7 +41,7 @@ qaplay가 어떻게 나뉘어 있고, 무엇이 무엇을 부르며, 코드가 �
 
 | 자리 | 구현 | 고르는 곳 | 파일 |
 |---|---|---|---|
-| 실행 대상 | 붙기만, PC 빌드, Android, iOS | 설정의 `target`, `--app`, `--device`, `--platform` | `runner/Targets.cs`, `runner/Ios.cs` |
+| 실행 대상 | 붙기만, PC 빌드, Android, iOS | 설정의 `target`, `--app`, `--device`, `--platform` | `runner/Platform.cs`(종류마다 하나), `runner/Targets.cs`, `runner/Ios.cs`. 에디터의 짝은 `Editor/TargetKind.cs` |
 | 연결 방향 | 러너가 접속, 게임이 접속 | 설정의 `connect` | `runner/GameLink.cs`, `Runtime/Agent/AgentLinks.cs` |
 | UI 시스템 | uGUI, UI Toolkit | 설정의 `ui` | `Runtime/UGUI`, `Runtime/UIToolkit` |
 | 결과 출력 | 리포트, 시트, JUnit, GitHub Actions | 설정과 명령줄 | `runner/Outputs.cs` |
@@ -107,7 +107,8 @@ tap이 누르기 전에 보는 것. 둥근 끝은 오류 코드로 끝나는 자
 | `Settings.cs` | `qaplay.json`을 읽고 확인해 명령의 값으로 넣는다. `qaplay settings` |
 | `AgentClient.cs` | 에이전트와의 연결 하나. 프레임 읽고 쓰기, 요청과 응답, 이벤트로 예외와 프리징 알아채기 |
 | `GameLink.cs` | 누가 접속을 거는지. 토큰(`qaplay token`) |
-| `Targets.cs`, `Ios.cs`, `Adb.cs` | 실행 대상과 기기 도구 |
+| `Platform.cs` | 대상의 종류(editor, pc, android, ios)마다 하는 일: 설정을 명령의 값으로 옮기기, 대상 만들기, 기기 목록, `settings`의 점검. 종류의 이름으로 가르는 곳은 여기뿐이다. 이름 목록은 `SettingsSchema.TargetKinds`와 같다(자체 검사) |
+| `Targets.cs`, `Ios.cs`, `AndroidTools.cs` | 실행 대상과 기기 도구. Android와 iOS 모두 도구(`AndroidTools`, `IosTools`)를 생성자로 받아, 자체 검사는 가짜 도구로 띄우기와 크래시 판정을 본다 |
 | `Device.cs` | OS에서 읽는 지표(CPU, PSS, 발열, 배터리) |
 | `Outputs.cs`, `Reports.cs`, `Ci.cs`, `Dashboard.cs` | 실행 결과를 남기는 곳들, 리포트 저장소와 보관 기한, 대시보드 |
 | `Bugs.cs`, `Issues.cs` | 버그 저장소와 명령, 이슈 관리 도구와 맞추기 |
@@ -134,6 +135,7 @@ tap이 누르기 전에 보는 것. 둥근 끝은 오류 코드로 끝나는 자
 | 파일 | 맡은 일 |
 |---|---|
 | `SettingsPage.cs`와 `*Page.cs` 6개 | Project Settings > qaplay. 페이지마다 `SettingsPage`를 이은 클래스 하나(시작하기, 게임과 실행, TC 시트, 결과와 리포트, 버그, 배치 검사 예외) |
+| `TargetKind.cs` | 실행 대상의 종류마다 화면에 보이는 말과 Unity의 빌드 대상. 화면에서 종류의 이름으로 가르는 곳은 여기뿐이다(러너의 `Platform.cs`의 짝) |
 | `SettingsData.cs`, `StartChecklist.cs`, `DashboardProcess.cs` | 설정 화면에서 화면이 아닌 일: 설정 파일 읽고 쓰기, QA 빌드 심벌, 러너 응답 읽기, 시작하기의 판정, 대시보드 프로세스. 테스트(`Assets/Tests/Editor`)가 직접 부른다 |
 | `ConnectSection.cs`, `QaplayConnect.cs` | 연동 화면(TC 시트, 버그를 올릴 곳): 러너에게 다음 단계를 묻고(`qaplay connect`) 받은 대로 그린다 |
 | `QaplayRunner.cs`, `QaplayRunnerInstall.cs` | 러너를 찾아 부르기, 릴리스에서 받아 설치하기 |

@@ -31,22 +31,20 @@ namespace Qaplay.Editor
             // 1. 게임과 실행
             Dictionary<string, object> target = SettingsFileIO.Part(settings, "target");
             string Target(string key) => SettingsFileIO.Text(target, key);
-            string kind = Target("kind").Length == 0 ? "editor" : Target("kind");
+            TargetKind kind = TargetKind.Of(Target("kind"));
             string where = L("1. Where the game runs", "1. 게임을 어디서 돌릴지");
-            if (kind == "editor")
+            if (kind == TargetKind.Editor)
                 Add(Mark.Done, where, L("In this editor (Play). For a PC build, Android or iOS, choose it here.", "이 에디터(Play). PC 빌드, Android, iOS는 여기서 고릅니다."), QaplayPage.Game);
             else
             {
-                string platformName = kind == "pc" ? "PC" : kind == "ios" ? "iOS" : "Android";
-                string missing = kind == "pc"
-                    ? Target("app").Length == 0 ? L("Pick the PC build to start (.exe).", "띄울 PC 빌드(.exe)를 고르세요.")
-                    : !File.Exists(Path.Combine(projectFolder, Target("app"))) ? L("The PC build is not there: ", "PC 빌드가 없습니다: ") + Target("app") : null
-                    : Target("package").Length == 0
-                        ? kind == "ios" ? L("Give the app's bundle ID.", "앱의 번들 ID를 적으세요.") : L("Give the app's package name.", "앱의 패키지 이름을 적으세요.")
-                        : null;
-                string what = kind == "pc" ? L("PC build: ", "PC 빌드: ") + Target("app") : platformName + ": " + Target("package");
+                string platformName = kind.Label;
+                string missing = kind.IsDevice
+                    ? Target("package").Length == 0 ? kind.Ask : null
+                    : Target("app").Length == 0 ? L("Pick the PC build to start (.exe).", "띄울 PC 빌드(.exe)를 고르세요.")
+                    : !File.Exists(Path.Combine(projectFolder, Target("app"))) ? L("The PC build is not there: ", "PC 빌드가 없습니다: ") + Target("app") : null;
+                string what = platformName + ": " + (kind.IsDevice ? Target("package") : Target("app"));
                 Add(missing == null ? Mark.Done : Mark.Todo, where, missing ?? what, QaplayPage.Game);
-                bool qa = qaBuild(kind);
+                bool qa = qaBuild(kind.Name);
                 Add(qa ? Mark.Done : Mark.Todo, L("1. QA build", "1. QA 빌드"),
                     qa ? L("On for ", "켜짐: ") + platformName + L(". Turn it off before a release build.", ". 출시 빌드 전에는 끕니다.")
                        : L("Off for ", "꺼짐: ") + platformName + L(". The build needs the agent: turn it on, then build.", ". 빌드에 에이전트가 들어가야 합니다: 켜고 빌드하세요."),

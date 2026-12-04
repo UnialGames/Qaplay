@@ -173,7 +173,7 @@ namespace Qaplay.Runner
 
         Dictionary<string, object> Target => m_Json.GetValueOrDefault("target") as Dictionary<string, object>;
 
-        string TargetValue(string key) => Target?.GetValueOrDefault(key) is string text && text.Trim().Length > 0 ? text.Trim() : null;
+        public string TargetValue(string key) => Target?.GetValueOrDefault(key) is string text && text.Trim().Length > 0 ? text.Trim() : null;
 
         /// <summary>게임을 어디서 돌리는지: editor(에디터의 Play), pc(PC 빌드), android, ios. 적지 않았으면 null(에디터와 같다).</summary>
         public string Kind => TargetValue("kind");
@@ -242,30 +242,7 @@ namespace Qaplay.Runner
                 if (connect.GetValueOrDefault("port") is double waitOn) args.Fallback("connect-port", ((int)waitOn).ToString(CultureInfo.InvariantCulture));
             }
 
-            bool appGiven = args.Given("app"), androidGiven = args.Given("package") || args.Given("device");
-            if (Kind == "pc" && !androidGiven)
-            {
-                if (TargetValue("app") is string app) args.Fallback("app", PathOf(app));
-                if (TargetValue("appArgs") is string appArgs) args.Fallback("app-args", appArgs);
-            }
-            // 명령줄에 다른 쪽 기기를 줬으면(--platform) 이 파일의 기기 값은 쓰지 않는다
-            string platform = args.Given("platform") ? args.Get("platform", null) : null;
-            if (Kind == "ios" && !appGiven && platform != "android")
-            {
-                args.Fallback("platform", "ios");
-                if (TargetValue("package") is string bundle) args.Fallback("package", bundle);
-                string device = TargetValue("device");
-                if (device != null) args.Fallback("device", device);
-                else args.Fallback("device", () => IosTools.Only(IosTools.From(args).Devices()));
-            }
-            if (Kind == "android" && !appGiven && platform != "ios")
-            {
-                if (TargetValue("package") is string package) args.Fallback("package", package);
-                // 기기를 적지 않았으면 연결된 기기 하나를 쓴다. 기기를 쓰는 명령에서만 찾는다(adb를 부르는 것이 느리다)
-                string device = TargetValue("device");
-                if (device != null) args.Fallback("device", device);
-                else args.Fallback("device", () => Adb.Only(Adb.Parse(Adb.Run(Adb.Find(args.Get("adb", null)), "devices", "-l"))));
-            }
+            (Platform.Named(Kind) ?? Platform.Editor).Fill(args, this);
         }
 
         /// <summary>한 부분을 바꿔 둔다. Save를 불러야 파일에 들어간다. 이 러너가 아는 부분만 받는다.</summary>
@@ -294,54 +271,21 @@ namespace Qaplay.Runner
             }
 
             Console.WriteLine("settings file: " + settings.File + (settings.Exists ? "" : " (not there yet: everything below is a default)"));
-            string kind = args.Given("app") ? "pc"
-                : args.Given("package") || args.Given("device") ? (args.Get("platform", Defaults.Platform) == "ios" ? "ios" : "android")
-                : settings.Kind ?? "editor";
-            values["target"] = kind;
-            Console.WriteLine("target: " + kind);
-            if (kind == "pc")
+            // 명령줄에 빌드 파일이나 기기를 줬으면 그쪽을, 아니면 설정의 종류를 본다
+            Platform platform = args.Given("app") ? Platform.Pc
+                : args.Given("package") || args.Given("device") ? Platform.Device(args.Get("platform", Defaults.Platform))
+                : Platform.Named(settings.Kind) ?? Platform.Editor;
+            values["target"] = platform.Name;
+            Console.WriteLine("target: " + platform.Name);
+            try
             {
-                Show("app", "app", null);
-                string app = args.Get("app", null);
-                if (app == null) problems.Add("the PC build to start is not set (target.app)");
-                else if (!System.IO.File.Exists(app)) problems.Add("the PC build is not there: " + app);
+                platform.Check(args, option => Show(option, option, null), problems);
             }
-            if (kind == "android")
+            catch (Exception e) when (e is UsageException || e is IOException)
             {
-                Show("package", "package", null);
-                if (args.Get("package", null) == null) problems.Add("the app's package name is not set (target.package)");
-                try
-                {
-                    Show("device", "device", null);
-                    string device = args.Get("device", null), package = args.Get("package", null);
-                    if (device != null && package != null)
-                    {
-                        string installed = Adb.Run(Adb.Find(args.Get("adb", null)), "-s", device, "shell", "pm", "path", package);
-                        if (!installed.Contains("package:")) problems.Add("the app " + package + " is not installed on " + device);
-                    }
-                }
-                catch (Exception e) when (e is UsageException || e is IOException)
-                {
-                    values["device"] = new Dictionary<string, object> { ["value"] = null, ["from"] = "settings" };
-                    problems.Add(e.Message);
-                }
-            }
-            if (kind == "ios")
-            {
-                Show("package", "package", null);
-                if (args.Get("package", null) == null) problems.Add("the app's bundle ID is not set (target.package)");
-                try
-                {
-                    Show("device", "device", null);
-                    string device = args.Get("device", null), bundle = args.Get("package", null);
-                    if (device != null && bundle != null && !IosTools.From(args).Installed(device, bundle))
-                        problems.Add("the app " + bundle + " is not installed on " + device);
-                }
-                catch (Exception e) when (e is UsageException || e is IOException)
-                {
-                    values["device"] = new Dictionary<string, object> { ["value"] = null, ["from"] = "settings" };
-                    problems.Add(e.Message);
-                }
+                // 기기에 닿지 못했다: 기기를 찾지 못했거나 도구가 실패했다
+                values["device"] = new Dictionary<string, object> { ["value"] = null, ["from"] = "settings" };
+                problems.Add(e.Message);
             }
             var rules = new List<object>();
             foreach (string folder in settings.Rules)

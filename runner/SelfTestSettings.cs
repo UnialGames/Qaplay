@@ -83,12 +83,12 @@ namespace Qaplay.Runner
                 Check(pinned.Get("device", null) == "R5CW123", "a device written in the settings is used as it is");
                 Check(With(file, "run", "--app", "Game.exe").Get("package", null) == null, "--app on the command line drops the android target");
 
-                List<Adb.Device> Devices(string output) => Adb.Parse("List of devices attached\n" + output);
-                Check(Adb.Only(Devices("emulator-5554\tdevice product:x model:Pixel\n")) == "emulator-5554", "the one device connected is picked");
-                Check(Adb.Only(Devices("R5CW123\tunauthorized\nemulator-5554\tdevice\n")) == "emulator-5554", "a device that is not ready is not counted");
-                try { Adb.Only(Devices("")); Check(false, "no device is reported"); }
+                List<AndroidTools.Device> Devices(string output) => AndroidTools.Parse("List of devices attached\n" + output);
+                Check(AndroidTools.Only(Devices("emulator-5554\tdevice product:x model:Pixel\n")) == "emulator-5554", "the one device connected is picked");
+                Check(AndroidTools.Only(Devices("R5CW123\tunauthorized\nemulator-5554\tdevice\n")) == "emulator-5554", "a device that is not ready is not counted");
+                try { AndroidTools.Only(Devices("")); Check(false, "no device is reported"); }
                 catch (UsageException e) { Check(e.Message.StartsWith("no Android device is connected"), "with what to do"); }
-                try { Adb.Only(Devices("a\tdevice\nb\tdevice\n")); Check(false, "two devices are not guessed between"); }
+                try { AndroidTools.Only(Devices("a\tdevice\nb\tdevice\n")); Check(false, "two devices are not guessed between"); }
                 catch (UsageException e) { Check(e.Message.Contains("(a, b)") && e.Message.Contains("--device"), "the message lists them and says how to pick"); }
 
                 // 남기지 않기: 설정의 "off"는 명령줄의 off와 같은 뜻이다. off라는 이름의 폴더가 되지 않는다

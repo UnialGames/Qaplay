@@ -15,9 +15,6 @@ namespace Qaplay.Runner
     /// </summary>
     abstract class GameTarget
     {
-        /// <summary>사람에게 보여 줄 대상의 종류: editor, pc, android, ios.</summary>
-        public abstract string Kind { get; }
-
         /// <summary>러너가 게임을 띄우고, 죽거나 멈추면 다시 띄울 수 있는지. 붙기만 하는 대상은 아니다.</summary>
         public virtual bool CanLaunch => false;
 
@@ -46,7 +43,7 @@ namespace Qaplay.Runner
         public virtual DeviceMeter.Sample ReadOs(bool startOnly, string package, double clock) => default;
 
         /// <summary>
-        /// 명령의 값(명령줄과 프로젝트 설정)에서 대상을 고른다. 대상을 가르는 조건은 여기에만 있다.
+        /// 명령의 값(명령줄과 프로젝트 설정)에서 어느 종류의 대상인지 고른다. 종류마다 대상을 만드는 일은 Platform이 한다.
         /// link는 게임과 어떻게 잇는지(띄우는 게임에 알려 준다), connect는 띄운 게임의 에이전트가 답하는지 볼 때 쓴다.
         /// </summary>
         public static GameTarget From(Args args, GameLink link, Func<AgentClient> connect)
@@ -55,15 +52,12 @@ namespace Qaplay.Runner
             if (path != null && package != null) throw new UsageException("use either --app or --package, not both");
             var launch = new Launching(args, link, connect);
             // 빌드 파일이 있는지는 띄울 때 본다: 이미 떠 있는 빌드에 붙기만 하는 명령(dump 등)은 그 파일이 없어도 된다
-            if (path != null) return new PcBuildTarget(path, args.Get("app-args", ""), launch);
+            if (path != null) return Platform.Pc.Target(args, launch);
             // 기기가 어느 쪽인지는 --platform으로 가른다(설정의 target.kind가 ios이면 ios). 주지 않으면 Android다
-            string platform = args.Get("platform", Defaults.Platform);
-            if (platform != "android" && platform != "ios") throw new UsageException("--platform must be android or ios");
+            DevicePlatform platform = Platform.Device(args.Get("platform", Defaults.Platform));
             string device = args.Get("device", null);
             if (package != null && device == null) throw new UsageException("--package needs --device");
-            if (device != null && platform == "ios") return new IosTarget(IosTools.From(args), device, package, launch);
-            if (device != null) return new AndroidTarget(Adb.Find(args.Get("adb", null)), device, package, launch);
-            return new AttachedTarget();
+            return (device != null ? platform : Platform.Editor).Target(args, launch);
         }
 
         /// <summary>띄우는 대상들이 함께 쓰는 값: 잇는 방법, 로그를 받을 폴더, 기다리는 시간, 에이전트에 닿아 보는 방법.</summary>
@@ -114,7 +108,6 @@ namespace Qaplay.Runner
     /// <summary>에디터의 Play나 이미 떠 있는 게임: 러너는 붙기만 한다. 띄우거나 다시 띄울 수 없다.</summary>
     sealed class AttachedTarget : GameTarget
     {
-        public override string Kind => "editor";
     }
 
     /// <summary>러너가 띄우는 PC 빌드(어떻게 이을지는 실행 인자로 알려 주고, 로그는 -logFile로 따로 받는다).</summary>
@@ -131,7 +124,6 @@ namespace Qaplay.Runner
             m_Launch = launch;
         }
 
-        public override string Kind => "pc";
         public override bool CanLaunch => true;
         public override bool HasExited => m_Process != null && m_Process.HasExited;
 
@@ -217,25 +209,25 @@ namespace Qaplay.Runner
     /// </summary>
     sealed class AndroidTarget : GameTarget
     {
-        readonly string m_Adb, m_Device, m_Package;
+        readonly AndroidTools m_Tools;
+        readonly string m_Device, m_Package;
         readonly Launching m_Launch;
 
-        public AndroidTarget(string adb, string device, string package, Launching launch)
+        public AndroidTarget(AndroidTools tools, string device, string package, Launching launch)
         {
-            m_Adb = adb;
+            m_Tools = tools;
             m_Device = device;
             m_Package = package;
             m_Launch = launch;
         }
 
-        public override string Kind => "android";
         public override bool CanLaunch => m_Package != null;
 
         string Run(params string[] arguments)
         {
             var all = new List<string> { "-s", m_Device };
             all.AddRange(arguments);
-            return Adb.Run(m_Adb, all.ToArray());
+            return m_Tools.Run(all.ToArray());
         }
 
         public override void Prepare(int port) => Run("forward", "tcp:" + port, "tcp:" + Defaults.AgentPort);
@@ -259,7 +251,7 @@ namespace Qaplay.Runner
         void PreventDialogs()
         {
             Run("shell", "settings", "put", "secure", "immersive_mode_confirmations", "confirmed");
-            List<string> permissions = Adb.RequestedPermissions(Run("shell", "dumpsys", "package", m_Package));
+            List<string> permissions = AndroidTools.RequestedPermissions(Run("shell", "dumpsys", "package", m_Package));
             if (permissions.Count == 0) return;
             // 설치할 때 정해지는 권한(INTERNET 등)은 줄 수 없다고 나온다. 그런 실패는 넘어간다: 줄 수 있는 것만 주면 된다
             var script = new StringBuilder();

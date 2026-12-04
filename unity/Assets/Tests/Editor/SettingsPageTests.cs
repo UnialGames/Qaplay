@@ -55,6 +55,14 @@ namespace Qaplay.EditorTests
             Assert.That(QaBuildSymbol.Has("QAPLAYER"), Is.False);
         }
 
+        [Test]
+        public void TargetKinds_AreTheSchemaKinds_InOrder()
+        {
+            Assert.That(Array.ConvertAll(TargetKind.All, kind => kind.Name), Is.EqualTo(Qaplay.SettingsSchema.TargetKinds));
+            Assert.That(TargetKind.Of(""), Is.SameAs(TargetKind.Editor), "not written is the editor");
+            Assert.That(TargetKind.Of("ios").IsDevice && TargetKind.Of("android").IsDevice && !TargetKind.Pc.IsDevice, Is.True);
+        }
+
         static StartChecklist.Item Find(List<StartChecklist.Item> items, QaplayPage page, int nth = 0) => items.FindAll(item => item.page == page)[nth];
 
         [Test]

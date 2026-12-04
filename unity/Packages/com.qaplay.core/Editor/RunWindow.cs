@@ -73,17 +73,9 @@ namespace Qaplay.Editor
 
         // ---- 게임의 대상 ----
 
-        string Kind
-        {
-            get
-            {
-                if (m_Rules.Length > 0) return "editor"; // 샘플은 이 에디터에서
-                Dictionary<string, object> settings = ReadSettings(out _);
-                string kind = settings != null && settings.TryGetValue("target", out object t) && t is Dictionary<string, object> target
-                                                && target.TryGetValue("kind", out object k) ? k as string : null;
-                return string.IsNullOrEmpty(kind) ? "editor" : kind;
-            }
-        }
+        TargetKind Kind =>
+            m_Rules.Length > 0 ? TargetKind.Editor // 샘플은 이 에디터에서
+            : TargetKind.Of(SettingsFileIO.Text(SettingsFileIO.Part(ReadSettings(out _), "target"), "kind"));
 
         List<string> RuleFolders()
         {
@@ -104,7 +96,7 @@ namespace Qaplay.Editor
         /// <summary>실행한다. 게임이 이 에디터인데 Play가 아니면 Play를 켜고, 켜진 뒤에 실행한다.</summary>
         void Run()
         {
-            if (Kind == "editor" && !Application.isPlaying)
+            if (Kind == TargetKind.Editor && !Application.isPlaying)
             {
                 Pending = "run";
                 EditorApplication.EnterPlaymode();
@@ -187,9 +179,9 @@ namespace Qaplay.Editor
             // 무엇을 어디서 돌리는지
             using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
             {
-                string kind = Kind;
-                GUILayout.Label(L("Game: ", "게임: ") + (kind == "editor" ? L("this editor (Play)", "이 에디터(Play)") : kind == "pc" ? L("PC build", "PC 빌드") : kind == "ios" ? "iOS" : "Android")
-                                + (kind == "editor" ? Application.isPlaying ? L("  (running)", "  (켜져 있음)") : L("  (stopped: Run turns Play on first)", "  (꺼져 있음: 실행하면 Play부터 켭니다)") : ""),
+                TargetKind kind = Kind;
+                GUILayout.Label(L("Game: ", "게임: ") + kind.Label
+                                + (kind == TargetKind.Editor ? Application.isPlaying ? L("  (running)", "  (켜져 있음)") : L("  (stopped: Run turns Play on first)", "  (꺼져 있음: 실행하면 Play부터 켭니다)") : ""),
                     EditorStyles.boldLabel);
                 List<string> folders = RuleFolders();
                 GUILayout.Label(L("Rules: ", "규칙: ") + (folders.Count == 0 ? L("none yet", "아직 없음") : string.Join(", ", folders)), EditorStyles.wordWrappedMiniLabel);
