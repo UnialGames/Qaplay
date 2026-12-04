@@ -3,7 +3,7 @@
     python scripts/draw_refactoring.py            docs/refactoring/ 아래의 그림을 다시 만든다
     python scripts/draw_refactoring.py --check    저장된 그림이 이 스크립트가 그리는 것과 같은지 본다
 
-그림마다 왼쪽이 지금, 오른쪽이 정리 뒤다. 붉은 상자는 지금 걸리는 자리, 푸른 상자는 그대로 두거나 새로 두는 것이다.
+그림마다 왼쪽(또는 위)이 지금, 오른쪽(또는 아래)이 정리 뒤다. 붉은 상자는 지금 걸리는 자리, 푸른 상자는 그대로 두거나 새로 두는 것이다.
 """
 from draw_architecture import Svg, class_box, class_size, family, main
 
@@ -226,25 +226,111 @@ def ui_judgments():
 
 
 def order():
-    s = Svg("r8", 920, 372)
-    w, h, gap, x0 = 190, 50, 26, 50
-    xs = [x0 + (w + gap) * k for k in range(4)]
-    panel(s, 20, 20, 880, 96, "러너")
-    panel(s, 20, 136, 880, 96, "에디터")
-    panel(s, 20, 252, 880, 96, "런타임")
-    runner = [("1. 표와 기본값", "실패 종류, 기본값 한 곳"), ("2. 조립을 한 곳으로", "GameSession"), ("3. 플랫폼", "Platform, AndroidTools"), ("4. 모듈", "옵션과 설정을 모듈이")]
-    for k, (title, sub) in enumerate(runner):
-        s.node(xs[k], 50, w, h, title, sub)
+    s = Svg("r8", 1002, 404)
+    w, h, gap, x0 = 170, 50, 18, 40
+    xs = [x0 + (w + gap) * k for k in range(5)]
+    seen = {"0", "4c"}
+    panel(s, 20, 20, 962, 96, "먼저: 사용자가 겪는 길")
+    panel(s, 20, 136, 962, 96, "그다음: 설정 화면")
+    panel(s, 20, 252, 962, 96, "뒤에: 코드의 모양")
+
+    def piece(x, y, key, title, sub):
+        s.node(x, y, w, h, key + ". " + title, sub, "d-box d-soft" if key in seen else PLAIN)
+
+    first = [("1", "표와 기본값", "실패 종류, 기본값 한 곳"), ("0", "에디터에서 실행", "실행 창, 샘플, 스크립트"), ("4a", "모듈의 옵션", "하나가 망가져도 돈다"),
+             ("4b", "연동 화면의 약속", "Jira 화면을 옮긴다"), ("4c", "약속을 공개", "밖의 모듈 표시, 예제")]
+    for k, (key, title, sub) in enumerate(first):
+        piece(xs[k], 50, key, title, sub)
         if k:
             s.line([(xs[k - 1] + w, 75), (xs[k], 75)], end="a")
-    s.node(xs[2], 166, w, h, "5. 함께 쓰는 선택지", "SettingsSchema.cs")
-    s.node(xs[3], 166, w, h, "6. 설정 화면", "페이지마다 클래스")
+    piece(xs[2], 166, "5", "함께 쓰는 선택지", "SettingsSchema.cs")
+    piece(xs[3], 166, "6", "설정 화면", "페이지, 시트 화면")
     s.line([(xs[2] + w, 191), (xs[3], 191)], end="a")
-    s.line([(xs[2] + w / 2, 100), (xs[2] + w / 2, 166)], end="a", dashed=True)
-    s.label(xs[2] + w / 2 + 8, 150, "대상 종류의 목록", "start")
-    s.node(xs[0], 282, w, h, "7. 세션의 명령 표", "CommandTable")
-    s.node(xs[1], 282, w, h, "8. UI 판정을 Core로", "LayoutJudge, GhostCounter")
-    return s.render("정리의 순서. 러너는 표와 기본값, 조립, 플랫폼, 모듈의 차례로 하고, 에디터는 함께 쓰는 선택지 다음에 설정 화면을 한다. 런타임의 두 조각은 다른 것과 상관없이 할 수 있다")
+    s.line([(xs[3] + w / 2, 100), (xs[3] + w / 2, 166)], end="a", dashed=True)
+    s.label(xs[3] + w / 2 + 8, 150, "시트 화면도 그 약속으로", "start")
+    later = [("2", "조립을 한 곳으로", "GameSession"), ("3", "플랫폼", "Platform, AndroidTools"), ("7", "세션의 명령 표", "CommandTable"), ("8", "UI 판정을 Core로", "LayoutJudge, GhostCounter")]
+    for k, (key, title, sub) in enumerate(later):
+        piece(xs[k + 1], 282, key, title, sub)
+    s.line([(xs[1] + w, 307), (xs[2], 307)], end="a")
+    s.line([(xs[1] + w / 2, 100), (xs[1] + w / 2, 282)], end="a", dashed=True)
+    s.label(xs[1] + w / 2 + 8, 196, "두 곳을 한 벌로", "start")
+    s.rect(40, 368, 16, 16, "d-box d-soft", 3)
+    s.text(64, 381, "사용자가 보는 것이 바뀐다", "d-s", "start")
+    s.rect(260, 368, 16, 16, PLAIN, 3)
+    s.text(284, 381, "사용자가 보는 것은 같다 (안이 바뀐다)", "d-s", "start")
+    return s.render("정리의 순서. 먼저 표와 기본값, 에디터에서 실행, 모듈의 옵션, 연동 화면의 약속, 약속의 공개를 차례로 하고, 그다음 함께 쓰는 선택지와 설정 화면을 한다. "
+                    "조립, 플랫폼, 세션의 명령 표, UI 판정은 뒤에 한다. 사용자가 보는 것이 바뀌는 조각은 에디터에서 실행과 약속의 공개다")
+
+
+def journey():
+    s = Svg("r9", 1076, 426)
+    w, h, gap, x0 = 114, 46, 12, 40
+    xs = [x0 + (w + gap) * k for k in range(8)]
+
+    def row(y, steps):
+        for k, (title, sub, cls) in enumerate(steps):
+            s.node(xs[k], y, w, h, "%d. %s" % (k + 1, title), sub, cls)
+            if k:
+                s.line([(xs[k - 1] + w, y + h / 2), (xs[k], y + h / 2)], end="a")
+
+    soft = "d-box d-soft"
+    panel(s, 20, 20, 1036, 176, "지금")
+    row(52, [("UPM 설치", "Git 주소 한 줄", PLAIN), ("러너 설치", "버튼", PLAIN), ("입력 켜기", "버튼, 재시작", PLAIN), ("시트 잇기", "설정 화면", PLAIN),
+             ("Jira 잇기", "설정 화면", PLAIN), ("규칙 기록", "Rules 창, 영어", WARN), ("실행", "터미널: qaplay run", WARN), ("결과", "대시보드 버튼", PLAIN)])
+    notes(s, 40, 126, ["실행만 터미널 명령이다. 설치 버튼은 러너를 사용자 폴더에 풀 뿐 PATH에 넣지 않는다.",
+                       "Rules 창의 Run은 게임 안에서 바로 돌려서 리포트, 시트, Jira에 남지 않는다.",
+                       "에디터의 Play에 붙어 돌리다 Play를 멈추면 crash로 판정되어 버그와 Jira로 올라간다.",
+                       "에디터가 러너를 부르는 통로는 60초를 넘으면 끊는다: 지금의 통로로는 실행을 화면에 올릴 수 없다."])
+    panel(s, 20, 212, 1036, 194, "정리 뒤 (조각 0)")
+    row(244, [("UPM 설치", "Git 주소 한 줄", PLAIN), ("러너 설치", "버튼", PLAIN), ("입력 켜기", "버튼, 재시작", PLAIN), ("시트 잇기", "설정 화면", PLAIN),
+              ("Jira 잇기", "설정 화면", PLAIN), ("규칙 기록", "Rules 창, 한국어", soft), ("실행", "실행 창의 버튼", soft), ("결과", "창, 시트, Jira", soft)])
+    notes(s, 40, 318, ["실행 창이 러너를 띄워 줄마다 진행을 보이고 멈출 수 있다. 경고와 닿지 못한 까닭도 창에 보인다.",
+                       "Rules 창의 Run은 '빨리 돌려 보기(기록이 남지 않음)'가 된다. 기록이 남는 실행은 실행 창이다.",
+                       "Play를 멈추면 stopped, 멈추기를 누르면 남은 규칙은 cancelled다. 버그로 올리지 않는다.",
+                       "샘플로 한 번에 해 볼 수 있다: 가져오기, 게임 켜기, 규칙 다섯, 결과.",
+                       "터미널은 CI와 스크립트에서 쓴다. 프로젝트 폴더의 실행 스크립트(qaplay.cmd, qaplay)를 버튼으로 만든다."])
+    return s.render("설치부터 결과까지의 여덟 걸음. 지금은 실행만 터미널 명령이고 Rules 창의 Run은 연동에 남지 않는다. 정리 뒤에는 실행 창의 버튼으로 돌리고 결과가 창, 시트, Jira에 남는다")
+
+
+def integration_screens():
+    s = Svg("r10", 1100, 430)
+    panel(s, 20, 20, 470, 390, "지금")
+    s.text(40, 62, "패키지의 Editor 코드", "d-s d-b", "start")
+    s.text(330, 62, "러너의 모듈 폴더", "d-s d-b", "start")
+    kinds = [("JiraKind", "사이트, 로그인, 프로젝트"), ("GoogleKind", "키 파일, 시트 주소"), ("FileKind", "xlsx, csv 파일")]
+    for k, ((title, sub), module) in enumerate(zip(kinds, ("modules/jira", "modules/google", "modules/xlsx"))):
+        y = 72 + 62 * k
+        s.node(40, y, 170, 46, title, sub, WARN)
+        s.node(330, y, 140, 46, module, None)
+        s.line([(210, y + 23), (330, y + 23)], end="a")
+    s.label(270, 99, "이름으로 부른다")
+    notes(s, 40, 272, ["연동 화면이 종류마다 패키지에 코드로 있다.", "모듈을 더해도 화면이 없어 패키지를 고쳐야 한다.",
+                       "모듈의 약속은 InternalsVisibleTo 셋으로 닫혀 있다:", "저장소 밖에서는 모듈을 빌드할 수 없다.",
+                       "모듈을 읽지 못하면 '이 PC의 러너에는 없습니다'만 보이고", "읽지 못한 까닭은 화면에 나오지 않는다."])
+
+    panel(s, 510, 20, 570, 390, "정리 뒤 (조각 4b, 4c)")
+    s.node(530, 56, 160, 54, "연동 화면", "묻고, 답을 그린다")
+    s.node(880, 56, 160, 54, "러너", "모듈에 넘긴다")
+    s.line([(690, 72), (880, 72)], end="a")
+    s.label(785, 68, "다음 단계는?")
+    s.line([(880, 96), (690, 96)], end="o", dashed=True)
+    s.label(785, 113, "제목, 안내, 입력 칸, 고를 것")
+    modules = [("jira", "먼저 옮긴다", "d-box d-soft"), ("google", "조각 6에서", "d-box d-soft"), ("xlsx", "조각 6에서", "d-box d-soft"), ("밖에서 온 모듈", "구분해 표시", PLAIN)]
+    centers = []
+    for k, (title, sub, cls) in enumerate(modules):
+        x = 530 + 136 * k
+        s.node(x, 170, 120, 46, title, sub, cls)
+        centers.append(x + 60)
+        s.line([(x + 60, 142), (x + 60, 170)], end="a")
+        s.line([(x + 60, 216), (x + 60, 262)], end="t", dashed=True)
+    s.line([(centers[0], 142), (centers[-1], 142)])
+    s.line([(960, 110), (960, 142)])
+    s.node(530, 262, 528, 46, "모듈의 약속 (공개 어셈블리)", "시트의 종류, 이슈 관리 도구, 모듈의 명령, 연동 화면의 단계")
+    notes(s, 530, 338, ["에디터는 종류를 모른다. 러너에게 다음 단계를 묻고 모듈의 답을 그린다.",
+                        "비밀(토큰)은 표준 입력으로만 넘기고 어디에도 적지 않는다.",
+                        "모듈을 더하면 폴더 하나다. 패키지는 그대로라 설치 주소도 한 줄 그대로다.",
+                        "묶음에 든 모듈의 해시를 러너가 안다. 그 밖의 것은 '밖에서 온 모듈'로 표시한다."])
+    return s.render("지금은 연동 화면이 종류마다 패키지의 코드로 있고 모듈의 약속이 닫혀 있다. 정리 뒤에는 에디터가 러너에게 다음 단계를 묻고 모듈이 답하며, 모듈은 공개된 약속만으로 만든다")
 
 
 DIAGRAMS = [
@@ -256,6 +342,8 @@ DIAGRAMS = [
     (commands, ""),
     (ui_judgments, ""),
     (order, ""),
+    (journey, ""),
+    (integration_screens, ""),
 ]
 
 if __name__ == "__main__":
