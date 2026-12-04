@@ -370,7 +370,7 @@ namespace Qaplay.Runner
     }
 
     /// <summary>Google Sheets: 시트 하나에 TC 표와 요약 표가 탭으로 들어 있다. 서비스 계정의 키로 로그인한다.</summary>
-    sealed class GoogleProvider : ISheetProvider
+    sealed class GoogleProvider : ISheetProvider, ISheetConnectSource
     {
         const string KeySteps =
             "A Google service account key is needed, once per PC. To get one:\n" +
@@ -467,6 +467,84 @@ namespace Qaplay.Runner
                 }
             }
         }
+
+        const string ApiPage = "https://console.cloud.google.com/apis/library/sheets.googleapis.com";
+        const string CreateAccountPage = "https://console.cloud.google.com/iam-admin/serviceaccounts/create";
+        const string AccountsPage = "https://console.cloud.google.com/iam-admin/serviceaccounts";
+        const string NewSheetPage = "https://sheets.new";
+
+        // 연동 화면: 1 이 PC의 키(없으면 만드는 단계와 키 파일 고르기), 2 시트의 주소와 공유
+        public Dictionary<string, string> Source(ConnectPage page, ConnectRequest request)
+        {
+            GoogleKey key = Installed();
+            if (request.Answer("keyFile") is string picked)
+                try
+                {
+                    key = Install(picked);
+                    page.done = request.T("Key saved on this PC (outside the project). The downloaded file is no longer needed.", "키를 이 PC(프로젝트 밖)에 넣었습니다. 내려받은 파일은 더는 필요 없습니다.");
+                }
+                catch (UsageException e)
+                {
+                    page.problem = request.T("That file is not a Google service account key. Pick the .json file that was downloaded in step 3 (Keys > Add key > Create new key > JSON).\n",
+                        "그 파일은 Google 서비스 계정의 키가 아닙니다. 3번에서 내려받은 .json 파일을 고르세요(키 > 키 추가 > 새 키 만들기 > JSON).\n") + e.Message;
+                }
+            if (key == null)
+            {
+                page.intro = request.T("The runner signs in to Google with a key file. Make one in Google Cloud (free, once per PC). The key is copied to your user folder (.qaplay), never into the project.",
+                    "러너는 키 파일로 Google에 로그인합니다. Google Cloud에서 하나 만듭니다(무료, PC마다 한 번). 키는 사용자 폴더(.qaplay)로 복사되고 프로젝트에는 들어가지 않습니다.");
+                ConnectStep api = page.Step(request.T("1. Google Sheets API", "1. Google Sheets API"));
+                api.text = request.T("Enable the Google Sheets API (press Enable on that page). Create a project first if it asks.", "Google Sheets API를 켭니다(그 페이지에서 \"사용\"). 프로젝트가 없다고 하면 먼저 하나 만듭니다.");
+                api.linkLabel = request.T("Open: enable the API", "열기: Sheets API 켜기");
+                api.link = ApiPage;
+                ConnectStep account = page.Step(request.T("2. Service account", "2. 서비스 계정"));
+                account.text = request.T("Create a service account. Type any name and press Done; it needs no roles.", "서비스 계정을 만듭니다. 이름만 아무것이나 적고 \"완료\"를 누릅니다. 역할은 주지 않아도 됩니다.");
+                account.linkLabel = request.T("Open: create account", "열기: 계정 만들기");
+                account.link = CreateAccountPage;
+                ConnectStep file = page.Step(request.T("3. Key file", "3. 키 파일"));
+                file.text = request.T("Click the account you made > Keys > Add key > Create new key > JSON > Create. A .json file is downloaded; pick it below.",
+                    "만든 계정을 누르고 > \"키\" > \"키 추가\" > \"새 키 만들기\" > JSON > \"만들기\". 내려받은 .json 파일을 아래에서 고릅니다.");
+                file.linkLabel = request.T("Open: accounts", "열기: 계정 목록");
+                file.link = AccountsPage;
+                KeyField(file, request.T("Downloaded key file (.json)", "내려받은 키 파일(.json)"));
+                return null;
+            }
+            ConnectStep ready = page.Step(request.T("1. Google key", "1. Google 키"));
+            ready.text = request.T("Ready. The runner signs in as ", "준비됨. 러너는 이 계정으로 로그인합니다: ") + key.Email;
+            KeyField(ready, request.T("Use another key (.json)", "다른 키로 바꾸기(.json)"));
+
+            ConnectStep sheet = page.Step(request.T("2. The sheet", "2. 시트"));
+            sheet.text = request.T("a. Open the sheet in a browser. If you have none, make a new empty one.", "가. 시트를 브라우저로 엽니다. 없으면 빈 시트를 새로 만듭니다.");
+            sheet.linkLabel = request.T("Open: new sheet", "열기: 새 시트 만들기");
+            sheet.link = NewSheetPage;
+            string address = request.Answer("spreadsheet");
+            sheet.Field("spreadsheet", request.T("b. The sheet's address (copy it from the browser)", "나. 시트의 주소(브라우저의 주소 칸에서 복사)"), address ?? "").ask = true;
+            sheet.Field("account", request.T("c. Share the sheet with this account as an Editor", "다. 시트를 이 계정에 \"편집자\"로 공유"), key.Email).copy = true;
+            sheet.hint = request.T("In the sheet press Share, paste the account above, choose Editor and press Send.", "시트에서 \"공유\"를 누르고, 위의 계정을 붙여 넣고, \"편집자\"를 고른 뒤 \"전송\"을 누릅니다.");
+            return address == null ? null : new Dictionary<string, string> { ["spreadsheet"] = address };
+        }
+
+        // 키 파일 고르기. 넣은 뒤에는 칸을 비워 다시 묻지 않는다
+        static void KeyField(ConnectStep step, string label)
+        {
+            ConnectField field = step.Field("keyFile", label, "");
+            field.ask = true;
+            field.pick = "open";
+            field.extension = "json";
+        }
+
+        public string Explain(SheetAccessException failure, ConnectRequest request) => failure.Problem switch
+        {
+            "not_found" => request.T("There is no sheet at that address. Open the sheet in a browser and copy the whole address from the address bar.",
+                "그 주소에 시트가 없습니다. 브라우저로 시트를 열고 주소 칸의 주소를 통째로 복사해 붙여 넣으세요."),
+            "api_disabled" => request.T("The Google Sheets API is not enabled for the key's project. Open the address in the message, press Enable, wait a minute and check again.",
+                "키의 프로젝트에서 Google Sheets API가 켜져 있지 않습니다. 메시지에 있는 주소를 열어 \"사용\"을 누르고, 1분쯤 뒤에 다시 확인하세요."),
+            _ => request.T("The sheet is not shared with the runner's account yet. Do step c (share the sheet with this account as an Editor), then check again: ",
+                     "시트가 아직 러너의 계정에 공유되어 있지 않습니다. \"다\"를 하세요(이 계정을 \"편집자\"로 공유). 그다음 다시 확인하세요: ") + failure.Account + "\n"
+                 + request.T("Already shared? Check that the account is exactly this one and the role is Editor. A company Google account may block sharing outside the company: then ask its admin.",
+                     "이미 공유했다면: 계정이 정확히 이것인지, 역할이 \"편집자\"인지 보세요. 회사 Google 계정은 회사 밖 공유를 막을 수 있습니다. 그때는 관리자에게 물어보세요."),
+        } + "\n" + failure.Message;
+
+        public string Address(SheetConfig config) => config.Value("spreadsheet");
 
         public SheetSource Locate(SetupContext context)
         {

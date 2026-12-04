@@ -93,6 +93,36 @@ namespace Qaplay.Runner
                 providers.Sheet(csv).Record(new List<Outcome> { ran }, "1.2", "PC");
                 Check(File.ReadAllText("cases.csv").Contains("TC-1,Shop,Press buy,Gold goes down by 100,ok,passed,") && File.Exists("summary.csv"), "results are written to the CSV files");
 
+                // ---- 연동 화면(qaplay connect csv): 파일, 열어 보기, 탭과 칸, 연결. 종류와 상관없는 단계는 코어가 그린다 ----
+                {
+                    IConnectFlow flow = SheetConnect.For(providers).Find(one => one.Type == "csv");
+                    ConnectPage Ask(string action, params (string key, string value)[] answers)
+                    {
+                        var request = new ConnectRequest { action = action, settings = ProjectSettings.Load("screen.json") };
+                        foreach ((string key, string value) in answers) request.answers[key] = value;
+                        return flow.Next(request);
+                    }
+                    ConnectPage first = Ask("");
+                    Check(flow.Group == "sheet" && first.steps.Count == 1 && first.steps[0].fields[0].pick == "new" && first.steps[0].fields[0].extension == "csv",
+                        "the CSV screen starts by picking or making a file");
+                    ConnectPage picked = Ask("", ("file", "cases.csv"));
+                    Check(picked.steps.Count == 2 && picked.steps[1].button == "check" && picked.steps[1].fields.Count == 0, "with a file, the sheet is opened only when asked");
+                    ConnectPage opened = Ask("check", ("file", "cases.csv"));
+                    ConnectField Field(ConnectPage page, string key) => page.steps[1].fields.Find(field => field.key == key);
+                    Check(opened.problem == null && Field(opened, "tcColumn").value == "ID" && Field(opened, "contentColumn").value == "Description" && Field(opened, "lang").value == "en"
+                          && opened.steps[1].button == "connect", "opening shows the tab and the columns found, as tc init would find them");
+                    Check(Field(Ask("check", ("file", "cases.csv"), ("tab", "cases.csv"), ("contentColumn", "")), "contentColumn").value == "", "a column chosen as none stays none");
+                    Check(Ask("check", ("file", "notes.txt")).problem != null && Ask("check", ("file", "missing.csv")).problem == null,
+                        "a file that is not CSV is refused on the screen; a new one is fine (it is made when connecting)");
+                    ConnectPage done = Ask("connect", ("file", "new-cases.csv"), ("tab", "new-cases.csv"), ("lang", "ko"));
+                    SheetConfig made = SheetSettings.Load("screen.json", providers);
+                    Check(done.finished && done.problem == null && made.Tc == "new-cases.csv" && made.Label("passed") == "통과" && File.ReadAllText("new-cases.csv").StartsWith("TC 번호,내용,기대 결과"),
+                        "connecting writes the sheet into the settings, and an empty file gets the column names in the chosen language");
+                    ConnectPage connected = Ask("");
+                    Check(connected.connected != null && connected.connected.Contains("new-cases.csv") && connected.url == Path.GetFullPath("new-cases.csv"),
+                        "a connected sheet is described, with the file to open");
+                }
+
                 // ---- 물어 가며: 종류를 고르고, 파일을 적는다 ----
                 var asked = new List<string>();
                 string Answer(string question)

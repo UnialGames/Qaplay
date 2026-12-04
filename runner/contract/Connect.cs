@@ -90,11 +90,19 @@ namespace Qaplay.Runner
         public bool ask;
         /// <summary>고를 것: 값과 보이는 이름. 없으면 null(적는 칸).</summary>
         public List<(string value, string label)> choices;
+        /// <summary>
+        /// 파일을 고르는 버튼을 붙인다: open은 있는 파일만, new는 새 파일도. extension은 확장자(점 없이). 고른 경로는 프로젝트 폴더 기준으로 들어온다.
+        /// 없으면 null.
+        /// </summary>
+        public string pick, extension;
+        /// <summary>적는 칸이 아니라 복사해 쓰는 값(시트를 공유할 계정 등).</summary>
+        public bool copy;
 
         public Dictionary<string, object> Data() => new Dictionary<string, object>
         {
             ["key"] = key, ["label"] = label, ["value"] = secret ? null : value, ["secret"] = secret, ["ask"] = ask,
             ["choices"] = choices?.ConvertAll(choice => (object)new Dictionary<string, object> { ["value"] = choice.value, ["label"] = choice.label }),
+            ["pick"] = pick, ["extension"] = extension, ["copy"] = copy,
         };
     }
 }

@@ -194,7 +194,7 @@ namespace Qaplay.Runner
             List<ISheetProvider> fromModules = modules.Create<ISheetProvider>();
             List<IModuleCommand> commands = modules.Create<IModuleCommand>();
             List<IIssueTracker> trackers = modules.Create<IIssueTracker>();
-            List<IConnectFlow> flows = modules.Create<IConnectFlow>();
+            List<IConnectFlow> flows = ConnectCommand.All(modules);
             bool broken = false;
             foreach (Module module in modules.All)
             {
@@ -206,7 +206,7 @@ namespace Qaplay.Runner
                 foreach (IModuleCommand command in commands)
                     if (command.GetType().Assembly == module.assembly) provides.Add("command " + command.Group + " " + command.Name);
                 foreach (IConnectFlow flow in flows)
-                    if (flow.GetType().Assembly == module.assembly) provides.Add("connect " + flow.Type);
+                    if (ConnectCommand.Origin(flow).Assembly == module.assembly) provides.Add("connect " + flow.Type);
                 broken |= module.problem != null;
                 Console.WriteLine(module.name + ": " + (module.problem ?? string.Join(", ", provides))
                                   + (module.problem == null && !module.bundled ? "  (from outside: it did not come with this runner, and it runs with the runner's rights)" : ""));

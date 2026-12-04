@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using UnityEditor;
 using UnityEngine;
 using static Qaplay.Editor.QaplayUi;
@@ -128,7 +129,35 @@ namespace Qaplay.Editor
         {
             string key = (string)field["key"], label = (string)field["label"], value = Answer(key) ?? "";
             string changed;
-            if (field.GetValueOrDefault("choices") is List<object> choices)
+            if (true.Equals(field.GetValueOrDefault("copy")))
+            {
+                // 적는 칸이 아니라 복사해 쓰는 값
+                EditorGUILayout.LabelField(label, EditorStyles.wordWrappedLabel);
+                Copyable(field.GetValueOrDefault("value") as string ?? "");
+                return false;
+            }
+            if (field.GetValueOrDefault("pick") is string pick)
+            {
+                // 파일 고르기: 고른 경로는 프로젝트 폴더 기준으로 넘긴다
+                string extension = field.GetValueOrDefault("extension") as string ?? "";
+                using (new EditorGUILayout.HorizontalScope())
+                {
+                    changed = EditorGUILayout.DelayedTextField(label, value);
+                    if (GUILayout.Button(L("Pick...", "고르기..."), GUILayout.Width(70)))
+                    {
+                        string downloads = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads");
+                        string folder = extension == "json" && Directory.Exists(downloads) ? downloads : ProjectFolder;
+                        string picked = EditorUtility.OpenFilePanel(label, folder, extension);
+                        if (picked.Length > 0) changed = Relative(picked);
+                    }
+                    if (pick == "new" && GUILayout.Button(L("New...", "새로 만들기..."), GUILayout.Width(100)))
+                    {
+                        string picked = EditorUtility.SaveFilePanel(label, ProjectFolder, "tc." + extension, extension);
+                        if (picked.Length > 0) changed = Relative(picked);
+                    }
+                }
+            }
+            else if (field.GetValueOrDefault("choices") is List<object> choices)
             {
                 var values = choices.ConvertAll(choice => (string)((Dictionary<string, object>)choice)["value"]);
                 var labels = choices.ConvertAll(choice => (string)((Dictionary<string, object>)choice)["label"]);

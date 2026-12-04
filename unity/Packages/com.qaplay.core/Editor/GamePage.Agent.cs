@@ -9,7 +9,7 @@ namespace Qaplay.Editor
 {
     // 설정 화면 "1. 게임과 실행"의 "UI 시스템"(설정의 ui)과 "연결 방향"(설정의 connect) 부분.
     // 게임 안의 에이전트가 읽는다(에디터의 Play는 바로, QA 빌드는 빌드할 때 넣는다). 연결 방향은 러너도 읽는다
-    sealed partial class QaplaySettingsProvider
+    sealed partial class GamePage
     {
         static readonly (string name, string label)[] UiSystems = { ("ugui", "uGUI (Canvas)"), ("uitk", "UI Toolkit (UIDocument)") };
 

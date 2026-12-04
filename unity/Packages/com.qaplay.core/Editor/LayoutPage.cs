@@ -5,28 +5,37 @@ using static Qaplay.Editor.QaplayUi;
 
 namespace Qaplay.Editor
 {
-    // 설정 화면의 "배치 검사의 예외" 부분. 의도한 겹침과 넘침을 사유와 함께 적어 두면 배치 검사(layout, 규칙의 assertLayout)에서 빠진다.
+    // 설정 화면 "5. 배치 검사 예외". 의도한 겹침과 넘침을 사유와 함께 적어 두면 배치 검사(layout, 규칙의 assertLayout)에서 빠진다.
     // 목록은 설정의 exceptions 파일(기본 qaplay-layout-exceptions.json)이고, 읽고 쓰는 일은 러너(qaplay exceptions)가 한다
-    sealed partial class QaplaySettingsProvider
+    sealed class LayoutPage : SettingsPage
     {
-        List<Dictionary<string, object>> m_Exceptions;
+        List<RunnerAnswers.LayoutIssue> m_Exceptions, m_Issues;
         string m_ExceptionsFile, m_LayoutNote;
-        List<Dictionary<string, object>> m_Issues;
         readonly Dictionary<string, string> m_Reasons = new Dictionary<string, string>();
         bool m_Finding;
 
+        public LayoutPage() : base(QaplayPage.Layout)
+        {
+        }
+
+        protected override string Intro => L("Optional. Text that does not fit and elements that overlap on purpose: register them so the layout check skips them.",
+            "필요할 때만. 일부러 그렇게 한 겹침과 넘침을 등록하면 배치 검사가 빼고 봅니다.");
+
+        protected override void Activate(bool runner)
+        {
+            if (runner) LoadExceptions();
+        }
+
+        protected override void Draw(bool runner)
+        {
+            if (runner) DrawLayoutExceptions();
+        }
+
         void LoadExceptions()
         {
-            m_Exceptions = null;
-            if (QaplayRunner.Find() == null) return;
             QaplayRunner.Result result = QaplayRunner.Run(ProjectFolder, "exceptions", "list", "--json");
-            if (result.json == null)
-            {
-                m_LayoutNote = L("The exception list could not be read: ", "예외 목록을 읽지 못했습니다: ") + result.error;
-                return;
-            }
-            m_ExceptionsFile = result.json["file"] as string;
-            m_Exceptions = ((List<object>)result.json["exceptions"]).ConvertAll(entry => (Dictionary<string, object>)entry);
+            m_Exceptions = RunnerAnswers.Exceptions(result, out m_ExceptionsFile);
+            if (m_Exceptions == null) m_LayoutNote = L("The exception list could not be read: ", "예외 목록을 읽지 못했습니다: ") + result.error;
         }
 
         // 지금 게임 화면의 배치 문제(이미 예외인 것은 빠진다). 게임에 닿으므로 뒤에서 부른다
@@ -37,26 +46,22 @@ namespace Qaplay.Editor
             QaplayRunner.RunLater(ProjectFolder, result =>
             {
                 m_Finding = false;
-                if (result.json == null)
+                m_Issues = RunnerAnswers.Layout(result, out int ignored);
+                if (m_Issues == null)
                 {
-                    m_Issues = null;
                     m_LayoutNote = L("The game could not be checked. Press Play first (or start the game where the settings say it runs).\n",
                         "게임을 검사하지 못했습니다. 먼저 Play를 누르세요(또는 설정의 실행 대상에서 게임을 띄우세요).\n") + result.error;
                     return;
                 }
-                m_Issues = ((List<object>)result.json["issues"]).ConvertAll(entry => (Dictionary<string, object>)entry);
-                int ignored = result.json.TryGetValue("ignored", out object value) && value is double number ? (int)number : 0;
                 m_LayoutNote = (m_Issues.Count == 0 ? L("No layout issues on this screen.", "이 화면에는 배치 문제가 없습니다.") : m_Issues.Count + L(" issue(s) on this screen.", "개의 문제가 이 화면에 있습니다."))
                                + (ignored > 0 ? " " + ignored + L(" more are exceptions already.", "개는 이미 예외입니다.") : "");
             }, "layout", "--json");
         }
 
-        static string Key(Dictionary<string, object> issue) => issue["kind"] + "\n" + issue["path"] + "\n" + (issue.TryGetValue("otherPath", out object other) ? other : "");
-
-        void AddException(Dictionary<string, object> issue, string reason)
+        void AddException(RunnerAnswers.LayoutIssue issue, string reason)
         {
-            var arguments = new List<string> { "exceptions", "add", "--issue-kind", (string)issue["kind"], "--issue-path", (string)issue["path"], "--reason", reason };
-            if (issue.TryGetValue("otherPath", out object other) && other is string path) arguments.AddRange(new[] { "--issue-other-path", path });
+            var arguments = new List<string> { "exceptions", "add", "--issue-kind", issue.kind, "--issue-path", issue.path, "--reason", reason };
+            if (issue.otherPath != null) arguments.AddRange(new[] { "--issue-other-path", issue.otherPath });
             QaplayRunner.Result result = Call(L("Adding the exception...", "예외를 등록하는 중..."), arguments.ToArray());
             if (result.code != 0)
             {
@@ -82,12 +87,12 @@ namespace Qaplay.Editor
                 if (m_Exceptions.Count == 0) Hint(L("(no exceptions yet)", "(아직 예외가 없습니다)"));
                 for (int n = 0; n < m_Exceptions.Count; n++)
                 {
-                    Dictionary<string, object> entry = m_Exceptions[n];
+                    RunnerAnswers.LayoutIssue entry = m_Exceptions[n];
                     string number = (n + 1).ToString();
                     using (new EditorGUILayout.HorizontalScope())
                     {
-                        EditorGUILayout.LabelField(entry["kind"] + ": " + entry["path"] + (entry.TryGetValue("otherPath", out object other) ? " ~ " + other : ""), GUILayout.MinWidth(200));
-                        string reason = entry.TryGetValue("reason", out object r) ? r as string ?? "" : "";
+                        EditorGUILayout.LabelField(entry.kind + ": " + entry.path + (entry.otherPath != null ? " ~ " + entry.otherPath : ""), GUILayout.MinWidth(200));
+                        string reason = entry.reason ?? "";
                         string now = EditorGUILayout.DelayedTextField(reason, GUILayout.MinWidth(160));
                         if (now != reason && now.Trim().Length > 0)
                         {
@@ -116,12 +121,12 @@ namespace Qaplay.Editor
             }
             if (m_LayoutNote != null) Hint(m_LayoutNote);
             if (m_Issues == null) return;
-            foreach (Dictionary<string, object> issue in m_Issues.ToArray())
+            foreach (RunnerAnswers.LayoutIssue issue in m_Issues.ToArray())
             {
-                string key = Key(issue);
+                string key = issue.Key;
                 using (new EditorGUILayout.HorizontalScope())
                 {
-                    EditorGUILayout.LabelField(issue["kind"] + ": " + (issue.TryGetValue("description", out object description) ? description : issue["path"]), EditorStyles.wordWrappedLabel, GUILayout.MinWidth(200));
+                    EditorGUILayout.LabelField(issue.kind + ": " + (issue.description ?? issue.path), EditorStyles.wordWrappedLabel, GUILayout.MinWidth(200));
                     m_Reasons.TryGetValue(key, out string reason);
                     m_Reasons[key] = EditorGUILayout.TextField(reason ?? "", GUILayout.MinWidth(160));
                     using (new EditorGUI.DisabledScope(string.IsNullOrWhiteSpace(m_Reasons[key])))

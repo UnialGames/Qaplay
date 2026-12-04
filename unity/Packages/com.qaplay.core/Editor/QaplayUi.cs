@@ -36,44 +36,13 @@ namespace Qaplay.Editor
 
         // ---- 설정 파일 ----
 
-        /// <summary>설정 파일의 내용. 없으면 빈 것. 읽을 수 없으면 null이고 error에 까닭이 담긴다.</summary>
-        public static Dictionary<string, object> ReadSettings(out string error)
-        {
-            error = null;
-            if (!File.Exists(SettingsFile)) return new Dictionary<string, object>();
-            try
-            {
-                if (Json.Parse(File.ReadAllText(SettingsFile)) is Dictionary<string, object> json) return json;
-                error = "it is not a JSON object";
-            }
-            catch (Exception e) when (e is FormatException || e is IOException)
-            {
-                error = e.Message;
-            }
-            return null;
-        }
+        /// <summary>프로젝트 설정 파일의 내용(SettingsFileIO.Read).</summary>
+        public static Dictionary<string, object> ReadSettings(out string error) => SettingsFileIO.Read(SettingsFile, out error);
 
-        /// <summary>
-        /// 설정 파일의 일부를 바꾼다. 바꾸기 직전에 파일을 다시 읽으므로, 러너가 그 사이에 적은 것(시트 등)을 덮어쓰지 않는다.
-        /// 파일을 읽을 수 없으면 아무것도 쓰지 않고 false.
-        /// </summary>
-        public static bool ChangeSettings(Action<Dictionary<string, object>> change)
-        {
-            Dictionary<string, object> json = ReadSettings(out _);
-            if (json == null) return false;
-            change(json);
-            File.WriteAllText(SettingsFile, Json.Write(json, true), new System.Text.UTF8Encoding(false));
-            return true;
-        }
+        /// <summary>프로젝트 설정 파일의 일부를 바꾼다(SettingsFileIO.Change).</summary>
+        public static bool ChangeSettings(Action<Dictionary<string, object>> change) => SettingsFileIO.Change(SettingsFile, change);
 
-        /// <summary>그 이름의 부분(객체). 없으면 만들어 넣는다.</summary>
-        public static Dictionary<string, object> Section(Dictionary<string, object> json, string name)
-        {
-            if (json.TryGetValue(name, out object value) && value is Dictionary<string, object> section) return section;
-            var made = new Dictionary<string, object>();
-            json[name] = made;
-            return made;
-        }
+        public static Dictionary<string, object> Section(Dictionary<string, object> json, string name) => SettingsFileIO.Section(json, name);
 
         // ---- 그리기 ----
 

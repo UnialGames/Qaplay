@@ -7,7 +7,7 @@ using static Qaplay.Editor.QaplayUi;
 namespace Qaplay.Editor
 {
     // 설정 화면 "1. 게임과 실행"의 "자동 탐색" 부분: 설정의 explore. 러너(qaplay explore)가 읽는다
-    sealed partial class QaplaySettingsProvider
+    sealed partial class GamePage
     {
         static readonly string[] ExploreStrategies = SettingsSchema.ExploreStrategies, AvoidKinds = SettingsSchema.AvoidBy;
 

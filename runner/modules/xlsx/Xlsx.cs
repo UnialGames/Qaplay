@@ -6,7 +6,7 @@ using System.IO;
 namespace Qaplay.Runner
 {
     /// <summary>Excel 파일 하나: TC 표와 요약 표가 탭으로 들어 있다. Excel 모듈(modules/xlsx)이 더하는 시트의 종류다.</summary>
-    sealed class XlsxProvider : ISheetProvider
+    sealed class XlsxProvider : ISheetProvider, ISheetConnectSource
     {
         public string Type => "xlsx";
         public string Name => "Excel file (.xlsx)";
@@ -34,6 +34,15 @@ namespace Qaplay.Runner
         }
 
         public string SummaryName(string tc, string language) => language == "ko" ? "요약" : "Summary";
+
+        public Dictionary<string, string> Source(ConnectPage page, ConnectRequest request) =>
+            SheetFileStep.Add(page, request, "xlsx", request.T("1. Excel file", "1. Excel 파일"),
+                request.T("One workbook holds the test cases in one tab and the summary in another. Excel must not have the file open while the tests run.",
+                    "통합 문서 하나에 TC 탭과 요약 탭이 들어갑니다. 테스트를 돌리는 동안에는 Excel에서 그 파일을 닫아 두어야 합니다."));
+
+        public string Explain(SheetAccessException failure, ConnectRequest request) => request.T("The file could not be opened: ", "파일을 열지 못했습니다: ") + failure.Message;
+
+        public string Address(SheetConfig config) => System.IO.Path.GetFullPath(System.IO.Path.Combine(config.Folder, config.Value("file")));
     }
 
     /// <summary>

@@ -19,6 +19,32 @@ namespace Qaplay.Runner
         {
             Workbook();
             Setup();
+            Screen();
+        }
+
+        // 연동 화면(qaplay connect xlsx): 파일을 고르거나 새로 만들고, 탭을 골라 잇는다. 새 파일은 연결할 때 생긴다
+        static void Screen()
+        {
+            string folder = Path.Combine(Path.GetTempPath(), "qaplay-selftest-" + Guid.NewGuid().ToString("N"));
+            try
+            {
+                Directory.CreateDirectory(folder);
+                string file = Path.Combine(folder, "new.xlsx"), settings = Path.Combine(folder, "screen.json");
+                IConnectFlow flow = SheetConnect.For(Providers).Find(one => one.Type == "xlsx");
+                var request = new ConnectRequest { action = "", settings = ProjectSettings.Load(settings) };
+                ConnectPage first = flow.Next(request);
+                Check(first.steps[0].fields[0].pick == "new" && first.steps[0].fields[0].extension == "xlsx", "the Excel screen picks or makes an .xlsx file");
+                request = new ConnectRequest { action = "connect", settings = ProjectSettings.Load(settings) };
+                request.answers["file"] = file;
+                request.answers["tab"] = "TC";
+                ConnectPage done = flow.Next(request);
+                Check(done.finished && File.Exists(file) && SheetSettings.Load(settings, Providers).Value("file") != null && done.url == file,
+                    "connecting on the screen makes the workbook and writes the settings");
+            }
+            finally
+            {
+                Directory.Delete(folder, true);
+            }
         }
 
         static void Workbook()

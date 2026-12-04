@@ -374,6 +374,38 @@ namespace Qaplay.Runner
                         Check(false, "a column that is not in the tab is refused");
                     }
                     catch (UsageException) { }
+
+                    // ---- 연동 화면(qaplay connect google): 키가 없으면 만드는 단계와 키 고르기, 주소와 공유할 계정, 열어 보기, 연결 ----
+                    IConnectFlow flow = SheetConnect.For(providers).Find(one => one.Type == "google");
+                    string screen = Path.Combine(folder, "screen.json");
+                    ConnectPage Ask(string action, params (string key, string value)[] answers)
+                    {
+                        var request = new ConnectRequest { action = action, settings = ProjectSettings.Load(screen) };
+                        foreach ((string key, string value) in answers) request.answers[key] = value;
+                        return flow.Next(request);
+                    }
+                    File.Delete(GoogleKey.DefaultFile);
+                    ConnectPage none = Ask("");
+                    Check(none.steps.Count == 3 && none.steps[0].link.StartsWith("https://console.cloud.google.com/") && none.steps[2].fields[0].pick == "open"
+                          && none.steps[2].fields[0].extension == "json", "without a key the screen shows how to make one, then picks the file");
+                    ConnectPage wrong = Ask("", ("keyFile", notKey));
+                    Check(wrong.problem != null && !wrong.problem.Contains("SECRET-VALUE") && !File.Exists(GoogleKey.DefaultFile), "a file that is not a key is refused on the screen");
+                    ConnectPage keyed = Ask("", ("keyFile", downloaded));
+                    ConnectField account = keyed.steps[1].fields.Find(field => field.key == "account");
+                    Check(keyed.done != null && File.Exists(GoogleKey.DefaultFile) && keyed.steps[0].fields[0].value == "" && account.value == Email && account.copy,
+                        "a picked key is kept on this PC (the field is emptied), and the account to share with is there to copy");
+                    google.shared = "none";
+                    ConnectPage unshared = Ask("check", ("spreadsheet", Id));
+                    Check(unshared.problem != null && unshared.problem.Contains(Email) && unshared.steps[2].button == "check", "a sheet not shared says so on the screen, with the account");
+                    google.shared = "writer";
+                    ConnectPage opened = Ask("check", ("spreadsheet", Id));
+                    string Value(ConnectPage page, string key) => page.steps[2].fields.Find(field => field.key == key).value;
+                    Check(opened.problem == null && Value(opened, "tab") == "케이스" && Value(opened, "tcColumn") == "" && Value(opened, "lang") == "ko",
+                        "the tabs of the sheet are shown; a column with an unusual name is left for the person to pick");
+                    ConnectPage done = Ask("connect", ("spreadsheet", Id), ("tab", "케이스"), ("tcColumn", "코드"), ("contentColumn", "절차서"), ("expectedColumn", "합격 기준"));
+                    SheetConfig fromScreen = SheetSettings.Load(screen, providers);
+                    Check(done.finished && fromScreen.Type == "google" && fromScreen.Column("tc") == "코드" && done.url == fromScreen.Value("spreadsheet") && !File.ReadAllText(screen).Contains("private_key"),
+                        "the screen connects the sheet with the picked columns; the settings hold no secret");
                 }
                 finally
                 {

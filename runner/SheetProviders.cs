@@ -50,7 +50,7 @@ namespace Qaplay.Runner
     }
 
     /// <summary>CSV 파일: TC 표 파일 하나, 요약 표 파일 하나.</summary>
-    sealed class CsvProvider : ISheetProvider
+    sealed class CsvProvider : ISheetProvider, ISheetConnectSource
     {
         public string Type => "csv";
         public string Name => "CSV file";
@@ -78,6 +78,15 @@ namespace Qaplay.Runner
             source.tables.Add(table);
             return source;
         }
+
+        public Dictionary<string, string> Source(ConnectPage page, ConnectRequest request) =>
+            SheetFileStep.Add(page, request, "csv", request.T("1. CSV file", "1. CSV 파일"),
+                request.T("A plain text file. The summary goes to summary.csv next to it. It works with any spreadsheet program and with Git.",
+                    "글자로 된 파일입니다. 요약은 그 옆의 summary.csv에 쌓입니다. 어떤 표 프로그램으로도 열리고 Git으로 관리하기 좋습니다."));
+
+        public string Explain(SheetAccessException failure, ConnectRequest request) => request.T("The file could not be opened: ", "파일을 열지 못했습니다: ") + failure.Message;
+
+        public string Address(SheetConfig config) => Path.GetFullPath(Path.Combine(config.Folder, config.Tc));
 
         // 요약은 TC 파일 옆의 summary.csv다
         public string SummaryName(string tc, string language)

@@ -144,7 +144,7 @@ namespace Qaplay.Editor
             {
                 if (!EditorUtility.DisplayDialog("qaplay", L("The qaplay runner is not installed. Install it now (about 40 MB)?", "qaplay 러너가 없습니다. 지금 설치할까요(약 40 MB)?"),
                         L("Install", "설치"), L("Cancel", "취소"))) return;
-                QaplaySettingsProvider.InstallRunner();
+                StartPage.InstallRunner();
                 if (QaplayRunner.Find() == null) return;
             }
             Pending = "sample";
@@ -201,7 +201,7 @@ namespace Qaplay.Editor
                 else if (folders.Count == 0)
                     using (new EditorGUILayout.HorizontalScope())
                     {
-                        if (GUILayout.Button(L("Set the rules folders", "규칙 폴더 정하기"), EditorStyles.miniButton)) QaplaySettingsProvider.OpenGame();
+                        if (GUILayout.Button(L("Set the rules folders", "규칙 폴더 정하기"), EditorStyles.miniButton)) SettingsPage.Show(QaplayPage.Game);
                         if (GUILayout.Button(L("Record a rule (qaplay > Rules)", "규칙 기록하기 (qaplay > Rules)"), EditorStyles.miniButton)) EditorApplication.ExecuteMenuItem("qaplay/Rules");
                     }
             }
@@ -209,7 +209,7 @@ namespace Qaplay.Editor
             if (runner == null)
             {
                 EditorGUILayout.HelpBox(L("The qaplay runner is not installed.", "qaplay 러너가 설치되어 있지 않습니다."), MessageType.Warning);
-                if (GUILayout.Button(L("Install it (Project Settings > qaplay)", "설치하기 (Project Settings > qaplay)"))) QaplaySettingsProvider.OpenStart();
+                if (GUILayout.Button(L("Install it (Project Settings > qaplay)", "설치하기 (Project Settings > qaplay)"))) SettingsPage.Show(QaplayPage.Start);
             }
             else if (QaplayRunner.Chosen.Length > 0 && QaplayRunner.Older(QaplayRunner.VersionOf(runner)))
                 EditorGUILayout.HelpBox(L("The runner picked in Preferences > qaplay is version ", "Preferences > qaplay에서 고른 러너는 ") + QaplayRunner.VersionOf(runner)
@@ -295,7 +295,7 @@ namespace Qaplay.Editor
                     if (why.Contains("nothing to run"))
                         using (new EditorGUILayout.HorizontalScope())
                         {
-                            if (GUILayout.Button(L("Set the rules folders", "규칙 폴더 정하기"))) QaplaySettingsProvider.OpenGame();
+                            if (GUILayout.Button(L("Set the rules folders", "규칙 폴더 정하기"))) SettingsPage.Show(QaplayPage.Game);
                             if (GUILayout.Button(L("Record a rule", "규칙 기록하기"))) EditorApplication.ExecuteMenuItem("qaplay/Rules");
                         }
                     notes.Clear();
@@ -310,7 +310,7 @@ namespace Qaplay.Editor
                 using (new EditorGUILayout.HorizontalScope())
                 {
                     if (GUILayout.Button(L("Open the report folder", "리포트 폴더 열기"))) EditorUtility.RevealInFinder(Path.Combine(report, "run.json"));
-                    if (GUILayout.Button(L("Dashboard (Project Settings)", "대시보드 (Project Settings)"))) QaplaySettingsProvider.OpenReports();
+                    if (GUILayout.Button(L("Dashboard (Project Settings)", "대시보드 (Project Settings)"))) SettingsPage.Show(QaplayPage.Reports);
                 }
         }
 

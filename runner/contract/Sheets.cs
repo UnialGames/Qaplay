@@ -31,6 +31,38 @@ namespace Qaplay.Runner
         string SummaryName(string tc, string language);
     }
 
+    /// <summary>
+    /// 시트의 종류가 에디터의 연동 화면(qaplay connect TYPE)에서 "시트가 어디에 있는지"를 받는 단계들.
+    /// 그다음(시트를 열어 보고, 탭과 칸을 고르고, 잇는 것)은 코어가 종류와 상관없이 한다. 이것을 구현한 종류만 화면에서 이을 수 있다.
+    /// </summary>
+    public interface ISheetConnectSource
+    {
+        /// <summary>단계를 page에 더한다. 다 받았으면 Locate에 줄 옵션(file, spreadsheet 등)을, 아직이면 null을 돌려준다.</summary>
+        Dictionary<string, string> Source(ConnectPage page, ConnectRequest request);
+        /// <summary>시트에 닿지 못했을 때 사람에게 보일 말: 무엇이 안 되고 무엇을 하면 되는지.</summary>
+        string Explain(SheetAccessException failure, ConnectRequest request);
+        /// <summary>이어진 시트를 여는 곳: 웹 주소나 파일의 전체 경로.</summary>
+        string Address(SheetConfig config);
+    }
+
+    /// <summary>파일로 된 시트(CSV, Excel)가 함께 쓰는 단계: 파일 하나를 고르거나 새로 만든다.</summary>
+    public static class SheetFileStep
+    {
+        public static Dictionary<string, string> Add(ConnectPage page, ConnectRequest request, string extension, string title, string about)
+        {
+            ConnectStep step = page.Step(title);
+            step.text = about + " " + request.T("Pick the file your team already uses, or make a new one (it is created with the column names when you connect). "
+                                                 + "Keep it where the whole team can reach it: in the project (shared through Git) or on a shared drive.",
+                "팀이 쓰던 파일을 고르거나 새로 만듭니다(새 파일은 연결할 때 칸 이름과 함께 만들어집니다). 팀이 함께 볼 수 있는 곳에 둡니다: 프로젝트 안(Git으로 공유)이나 공유 드라이브.");
+            ConnectField field = step.Field("file", request.T("File", "파일"), request.Answer("file") ?? "");
+            field.ask = true;
+            field.pick = "new";
+            field.extension = extension;
+            string file = request.Answer("file");
+            return file == null ? null : new Dictionary<string, string> { ["file"] = file };
+        }
+    }
+
     /// <summary>표 하나: 탭이나 파일. header는 첫 줄의 칸 이름이고, 비어 있으면 빈 표다.</summary>
     public sealed class SheetTable
     {

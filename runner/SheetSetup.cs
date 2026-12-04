@@ -194,7 +194,7 @@ namespace Qaplay.Runner
         }
 
         // 첫 줄의 칸 이름 가운데 그 뜻으로 흔히 쓰는 것. 없으면 null
-        static string Suggest(List<string> header, string name) =>
+        internal static string Suggest(List<string> header, string name) =>
             header.Find(cell => Array.Exists(Aliases[name], alias => alias.Equals(cell.Trim(), StringComparison.OrdinalIgnoreCase)));
 
         /// <summary>
@@ -253,7 +253,7 @@ namespace Qaplay.Runner
             }
         }
 
-        static bool Korean(string text)
+        internal static bool Korean(string text)
         {
             foreach (char c in text)
                 if (c >= '가' && c <= '힣') return true;

@@ -131,10 +131,11 @@ tap이 누르기 전에 보는 것. 둥근 끝은 오류 코드로 끝나는 자
 
 | 파일 | 맡은 일 |
 |---|---|
-| `QaplaySettingsProvider.cs`와 `QaplaySettings*.cs` 7개 | Project Settings > qaplay. 클래스 하나를 페이지별 파일로 나눴다(`partial`). `QaplaySettingsIssues.cs`만 따로 된 클래스다 |
+| `SettingsPage.cs`와 `*Page.cs` 6개 | Project Settings > qaplay. 페이지마다 `SettingsPage`를 이은 클래스 하나(시작하기, 게임과 실행, TC 시트, 결과와 리포트, 버그, 배치 검사 예외) |
+| `SettingsData.cs`, `StartChecklist.cs`, `DashboardProcess.cs` | 설정 화면에서 화면이 아닌 일: 설정 파일 읽고 쓰기, QA 빌드 심벌, 러너 응답 읽기, 시작하기의 판정, 대시보드 프로세스. 테스트(`Assets/Tests/Editor`)가 직접 부른다 |
+| `ConnectSection.cs`, `QaplayConnect.cs` | 연동 화면(TC 시트, 버그를 올릴 곳): 러너에게 다음 단계를 묻고(`qaplay connect`) 받은 대로 그린다 |
 | `QaplayRunner.cs`, `QaplayRunnerInstall.cs` | 러너를 찾아 부르기, 릴리스에서 받아 설치하기 |
 | `QaplayInput.cs`, `QaplaySample.cs` | 입력 설정 보고 고치기, 샘플 가져오고 지우기 |
-| `SheetSetupView.cs` | TC 시트를 잇는 화면 |
 | `RulesWindow.cs`, `DumpMenu.cs` | 규칙 기록과 실행 창, UI 트리 찍기 |
 | `AgentSettingsBuild.cs`, `ReleaseBuildCheck.cs` | QA 빌드에 설정 넣기, 출시 빌드에 에이전트가 들어갔는지 확인 |
 

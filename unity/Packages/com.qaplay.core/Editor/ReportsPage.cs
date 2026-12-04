@@ -6,9 +6,24 @@ using static Qaplay.Editor.QaplayUi;
 
 namespace Qaplay.Editor
 {
-    // 설정 화면의 "리포트를 얼마나 둘지" 부분: 설정 파일의 retention. 러너가 실행할 때마다(그리고 qaplay reports clean이) 이 기한을 넘은 것을 지운다
-    sealed partial class QaplaySettingsProvider
+    // 설정 화면 "3. 결과와 리포트": 실행 리포트 폴더, 얼마나 둘지(설정의 retention), 대시보드(설정의 dashboard).
+    // 러너가 실행할 때마다(그리고 qaplay reports clean이) 기한을 넘은 것을 지운다
+    sealed class ReportsPage : SettingsPage
     {
+        public ReportsPage() : base(QaplayPage.Reports)
+        {
+        }
+
+        protected override string Intro => L("Every run is kept as a report (results, numbers, failed screens, game log): where, for how long, and the dashboard to look at them.",
+            "실행마다 리포트(결과, 수치, 실패한 화면, 게임 로그)가 남습니다: 어디에 둘지, 얼마나 둘지, 그리고 그것을 보는 대시보드.");
+
+        protected override void Draw(bool runner)
+        {
+            DrawFolder("reports", "Run reports folder", "실행 리포트 폴더", "qaplay-reports");
+            DrawRetention();
+            if (runner) DrawDashboard();
+        }
+
         // 첫째("")는 "모두"
         static readonly string[] RuleResults = Prepend(SettingsSchema.RetentionResults), RuleKinds = Prepend(SettingsSchema.RetentionKinds);
 
@@ -124,6 +139,82 @@ namespace Qaplay.Editor
             object days = rule.TryGetValue("days", out object d) ? d : "?";
             return (parts.Count == 0 ? L("everything", "모든 것") : string.Join(", ", parts)) + "   →   "
                    + ("forever".Equals(days) ? L("forever", "영구") : Convert.ToString(days, System.Globalization.CultureInfo.InvariantCulture) + L(" day(s)", "일"));
+        }
+
+        // ---- 대시보드 ----
+
+        // 추이로 그릴 수 있는 측정값(러너의 Dashboard.Metrics와 같은 이름)
+        static readonly (string name, string english, string korean)[] Metrics =
+        {
+            ("frames.averageMs", "Frame time, average", "프레임 시간 평균"), ("frames.p99Ms", "Frame time, slowest 1%", "프레임 시간 상위 1%"),
+            ("frames.hitches", "Hitches", "끊김 횟수"), ("growth.managed", "Managed memory growth per repeat", "반복당 관리 메모리 증가"),
+            ("growth.native", "Native memory growth per repeat", "반복당 네이티브 메모리 증가"), ("device.cpu", "CPU", "CPU"),
+            ("device.pss", "Memory (Android PSS)", "메모리(Android PSS)"), ("device.batteryTemp", "Battery temperature", "배터리 온도"),
+        };
+
+        string m_DashboardNote;
+
+        void OpenDashboard(int port)
+        {
+            m_DashboardNote = null;
+            switch (DashboardProcess.Ensure(QaplayRunner.Find(), ProjectFolder, port, out string problem))
+            {
+                case DashboardProcess.Outcome.CouldNotStart:
+                    m_DashboardNote = L("The dashboard could not be started: ", "대시보드를 띄우지 못했습니다: ") + problem;
+                    return;
+                case DashboardProcess.Outcome.StoppedAtOnce:
+                    m_DashboardNote = L("The dashboard stopped right away. Check the settings (button at the top): the port may be in use.",
+                        "대시보드가 바로 멈췄습니다. 맨 위의 \"설정 확인\"을 눌러 보세요. 포트를 다른 프로그램이 쓰고 있을 수 있습니다.");
+                    return;
+            }
+            Application.OpenURL("http://localhost:" + port + "/");
+        }
+
+        void DrawDashboard()
+        {
+            Title(L("Dashboard", "대시보드"));
+            Hint(L("A page in your browser with the kept runs: results over time, the failed screens, and how the measurements change. It runs on this PC only.",
+                "보관된 실행을 브라우저로 봅니다: 결과의 흐름, 실패한 화면, 측정값의 추이. 이 PC에서만 열립니다."));
+            Dictionary<string, object> dashboard = Part(m_Settings, "dashboard");
+            int port = Number(dashboard, "port", SettingsSchema.DashboardPortRange.Default);
+
+            using (new EditorGUILayout.HorizontalScope())
+            {
+                if (GUILayout.Button(L("Open the dashboard", "대시보드 열기"), GUILayout.Height(26))) OpenDashboard(port);
+                using (new EditorGUI.DisabledScope(DashboardProcess.Started() == null))
+                    if (GUILayout.Button(L("Stop it", "멈추기"), GUILayout.Height(26), GUILayout.Width(90))) DashboardProcess.Stop();
+            }
+            if (m_DashboardNote != null) EditorGUILayout.HelpBox(m_DashboardNote, MessageType.Warning);
+
+            string[] languages = SettingsSchema.DashboardLanguages;
+            string language = Text(dashboard, "lang");
+            int index = Mathf.Max(0, Array.IndexOf(languages, language.Length == 0 ? "auto" : language));
+            int picked = EditorGUILayout.Popup(L("Language of the page", "화면의 언어"), index, new[] { L("Same as the browser", "브라우저와 같게"), "English", "한국어" });
+            if (picked != index) Change(json => Section(json, "dashboard")["lang"] = languages[picked]);
+
+            int runs = Number(dashboard, "trendRuns", SettingsSchema.TrendRuns.Default);
+            int runsNow = SettingsSchema.TrendRuns.Clamp(EditorGUILayout.DelayedIntField(new GUIContent(L("Runs in the trends", "추이에 쓰는 최근 실행 수")), runs));
+            if (runsNow != runs) Change(json => Section(json, "dashboard")["trendRuns"] = runsNow);
+
+            int portNow = SettingsSchema.DashboardPortRange.Clamp(EditorGUILayout.DelayedIntField(new GUIContent(L("Port", "포트"), L("Change it only when another program uses 27280.", "다른 프로그램이 27280을 쓸 때만 바꿉니다.")), port));
+            if (portNow != port) Change(json => Section(json, "dashboard")["port"] = portNow);
+
+            // 추이로 그리는 측정값. 적지 않았으면 전부다
+            var chosen = new List<string>();
+            if (dashboard != null && dashboard.TryGetValue("metrics", out object value) && value is List<object> list)
+                foreach (object name in list) chosen.Add(name as string);
+            else foreach ((string name, _, _) in Metrics) chosen.Add(name);
+            EditorGUILayout.LabelField(L("Measurements drawn in the trends", "추이로 그리는 측정값"), EditorStyles.miniBoldLabel);
+            foreach ((string name, string english, string korean) in Metrics)
+            {
+                bool on = chosen.Contains(name);
+                bool now = EditorGUILayout.ToggleLeft(L(english, korean) + "   (" + name + ")", on);
+                if (now == on) continue;
+                var next = new List<object>();
+                foreach ((string other, _, _) in Metrics)
+                    if (other == name ? now : chosen.Contains(other)) next.Add(other);
+                Change(json => Section(json, "dashboard")["metrics"] = next);
+            }
         }
     }
 }

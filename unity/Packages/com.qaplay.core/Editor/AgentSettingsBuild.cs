@@ -24,7 +24,7 @@ namespace Qaplay.Editor
             Remove();
             BuildPlayerOptions options = context.BuildPlayerOptions;
             NamedBuildTarget target = NamedBuildTarget.FromBuildTargetGroup(BuildPipeline.GetBuildTargetGroup(options.target));
-            bool qa = QaplaySettingsProvider.QaBuild(target) || options.extraScriptingDefines != null && Array.IndexOf(options.extraScriptingDefines, "QAPLAY") >= 0;
+            bool qa = QaBuildSymbol.On(target) || options.extraScriptingDefines != null && Array.IndexOf(options.extraScriptingDefines, "QAPLAY") >= 0;
             if (!qa) return; // 출시 빌드에는 에이전트가 없다
 
             Dictionary<string, object> settings = QaplayUi.ReadSettings(out string error)

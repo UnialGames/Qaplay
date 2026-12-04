@@ -162,7 +162,7 @@ namespace Qaplay.Editor
                 UseShellExecute = false, CreateNoWindow = true,
                 // 입력을 닫아 둔다: 러너가 무엇을 물으려 해도 기다리지 않고 "답할 사람이 없다"로 끝난다
                 RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true,
-                StandardOutputEncoding = Encoding.UTF8, StandardErrorEncoding = Encoding.UTF8,
+                StandardOutputEncoding = Encoding.UTF8, StandardErrorEncoding = Encoding.UTF8, StandardInputEncoding = new UTF8Encoding(false),
             };
             try
             {
