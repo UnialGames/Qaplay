@@ -6,71 +6,45 @@ using UnityEngine.UIElements;
 namespace Qaplay.UIToolkit
 {
     /// <summary>
-    /// UI Toolkit 화면의 배치 문제: 글자 넘침, 요소 겹침. 무엇을 문제로 보는지와 결과의 형식은 uGUI(UguiLayout)와 같다.
+    /// layout 명령의 UI Toolkit 쪽: 글자의 크기와 그려지는 범위, 무엇이 위에 있는지를 답한다. 판정은 Core의 UiLayout이 한다(uGUI와 같은 판정).
     /// protocol/README.md의 layout.
     /// </summary>
-    public static class UitkLayout
+    public sealed class UitkLayout : ILayoutProbe
     {
-        // 겹친 넓이가 작은 쪽 넓이의 이 비율이 안 되면 넘어간다. uGUI와 같은 값이다
-        const float MinOverlapShare = 0.01f;
         // 글자를 잰 크기는 글꼴에 따라 칸을 조금 넘는다. 글자 크기의 이 비율까지는 넘침으로 보지 않는다
         const float SlackPerFontSize = 0.15f;
 
-        // 겹침을 볼 요소 하나: 누를 수 있는 요소, 또는 누를 수 있는 요소에 들어 있지 않은 글자
-        sealed class Candidate
+        // 문서 순서: 뒤에 오는 요소가 위에 그려진다. 덮였는지를 가릴 때 쓴다
+        readonly Dictionary<VisualElement, int> m_Order = new Dictionary<VisualElement, int>();
+
+        UitkLayout(UiDump dump)
         {
-            public UiNode node;
-            public string path;
-            public VisualElement element;
-            /// <summary>화면에서 차지하는 영역(정규화 좌표). 누를 수 있는 요소는 자기 칸, 글자는 그려지는 범위이고 자르는 조상만큼 줄어 있다.</summary>
-            public Rect rect;
+            foreach (UiNode root in dump.roots) Number(root);
         }
 
-        public static List<object> Check(ICollection<string> checks = null)
+        void Number(UiNode node)
         {
-            var issues = new List<object>();
-            var candidates = new List<Candidate>();
-            // 문서 순서: 뒤에 오는 요소가 위에 그려진다. 덮였는지를 가릴 때 쓴다
-            var order = new Dictionary<VisualElement, int>();
-            bool overflow = checks == null || checks.Contains("overflow"), overlap = checks == null || checks.Contains("overlap");
+            m_Order[(VisualElement)node.handle] = m_Order.Count;
+            foreach (UiNode child in node.children) Number(child);
+        }
 
+        public static List<LayoutIssue> Check(ICollection<string> checks = null)
+        {
             var dump = new UiDump { screenWidth = Screen.width, screenHeight = Screen.height };
             UitkDumper.Dump(dump);
-            foreach (UiNode root in dump.roots) Walk(root, root.name, false, overflow, overlap ? candidates : null, order, issues);
-            if (overlap) Overlaps(candidates, order, issues);
-            return issues;
+            return UiLayout.Check(dump, new UitkLayout(dump), checks);
         }
 
-        static void Walk(UiNode node, string path, bool insideInteractable, bool overflow, List<Candidate> candidates,
-            Dictionary<VisualElement, int> order, List<object> issues)
+        public string Overflow(UiNode node) => node.handle is TextElement text ? OverflowOf(text) : null;
+
+        public bool DrawnText(UiNode node, out Rect rect)
         {
-            var element = (VisualElement)node.handle;
-            order[element] = order.Count;
-            if (node.visible)
-            {
-                if (overflow && element is TextElement text)
-                {
-                    string reason = OverflowOf(text);
-                    if (reason != null)
-                        issues.Add(new Dictionary<string, object>
-                        {
-                            ["kind"] = "overflow", ["reason"] = reason, ["path"] = path, ["element"] = node.ToData(false),
-                        });
-                }
-                if (candidates != null)
-                {
-                    // 버튼 안의 글자는 버튼의 일부다. 따로 세면 버튼 둘의 겹침 하나가 여러 건으로 나온다
-                    Rect rect = default;
-                    bool take = node.interactable
-                        ? Clip(new Rect(node.x, node.y, node.w, node.h), node, out rect)
-                        : !insideInteractable && node.type == "Text" && DrawnText((TextElement)element, out rect) && Clip(rect, node, out rect);
-                    if (take) candidates.Add(new Candidate { node = node, path = path, element = element, rect = rect });
-                }
-            }
-            insideInteractable |= node.interactable;
-            foreach (UiNode child in node.children)
-                Walk(child, path + "/" + child.name, insideInteractable, overflow, candidates, order, issues);
+            if (node.handle is TextElement text) return DrawnText(text, out rect);
+            rect = default;
+            return false;
         }
+
+        public bool Contains(UiNode outer, UiNode inner) => ((VisualElement)outer.handle).Contains((VisualElement)inner.handle);
 
         // ---- 글자 넘침 ----
 
@@ -100,62 +74,27 @@ namespace Qaplay.UIToolkit
 
         // ponytail: 요소에 직접 준 overflow만 본다(UitkDumper의 자르는 영역과 같은 한계). USS로 자르게 한 글자는 "삐져나옴"으로 나온다
         static bool ClipsItself(VisualElement element) =>
-            element.style.overflow.keyword == StyleKeyword.Undefined && element.style.overflow.value == Overflow.Hidden;
+            element.style.overflow.keyword == StyleKeyword.Undefined && element.style.overflow.value == UnityEngine.UIElements.Overflow.Hidden;
 
         // ---- 요소 겹침 ----
 
-        static void Overlaps(List<Candidate> candidates, Dictionary<VisualElement, int> order, List<object> issues)
-        {
-            // 팝업이나 패널 뒤에 깔린 요소는 뺀다. 가려져 있는 것과 그 위의 것이 겹치는 것은 의도된 모습이다
-            var owners = new HashSet<VisualElement>();
-            foreach (Candidate candidate in candidates) owners.Add(candidate.element);
-            List<Candidate> shown = candidates.FindAll(c => !BehindSomething(c, owners, order));
-
-            for (int i = 0; i < shown.Count; i++)
-            for (int j = i + 1; j < shown.Count; j++)
-            {
-                Candidate a = shown[i], b = shown[j];
-                // 부모와 자손은 겹치는 것이 당연하다
-                if (a.element.Contains(b.element) || b.element.Contains(a.element)) continue;
-                float width = Mathf.Min(a.rect.xMax, b.rect.xMax) - Mathf.Max(a.rect.xMin, b.rect.xMin);
-                float height = Mathf.Min(a.rect.yMax, b.rect.yMax) - Mathf.Max(a.rect.yMin, b.rect.yMin);
-                if (width <= 0f || height <= 0f) continue;
-                float share = width * height / Mathf.Min(a.rect.width * a.rect.height, b.rect.width * b.rect.height);
-                if (share < MinOverlapShare) continue;
-                issues.Add(new Dictionary<string, object>
-                {
-                    ["kind"] = "overlap", ["share"] = Math.Round(Mathf.Min(share, 1f), 2),
-                    ["path"] = a.path, ["element"] = a.node.ToData(false),
-                    ["otherPath"] = b.path, ["otherElement"] = b.node.ToData(false),
-                });
-            }
-        }
-
         // 이 요소의 가운데 위에, 겹침을 보는 요소가 아닌 무언가(팝업의 바탕, 덮개)가 입력을 막고 있는지.
         // ponytail: 가운데 한 점의 맨 위 요소만 본다(uGUI와 같은 한계). 입력을 받지 않는 바탕(pickingMode: Ignore)은 덮개로 보지 못한다
-        static bool BehindSomething(Candidate candidate, HashSet<VisualElement> owners, Dictionary<VisualElement, int> order)
+        public bool Covered(UiNode node, Rect rect, HashSet<object> owners)
         {
-            IPanel panel = candidate.element.panel;
+            var element = (VisualElement)node.handle;
+            IPanel panel = element.panel;
             if (panel == null) return false;
             Rect whole = panel.visualTree.worldBound;
-            VisualElement top = panel.Pick(new Vector2(whole.x + candidate.rect.center.x * whole.width, whole.y + candidate.rect.center.y * whole.height));
+            VisualElement top = panel.Pick(new Vector2(whole.x + rect.center.x * whole.width, whole.y + rect.center.y * whole.height));
             if (top == null) return false;
             // 자신과 자손, 그리고 조상(조상은 늘 뒤에 그려진다)은 덮개가 아니다
-            if (top == candidate.element || candidate.element.Contains(top) || top.Contains(candidate.element)) return false;
+            if (top == element || element.Contains(top) || top.Contains(element)) return false;
             // 겹침을 보는 다른 요소가 위에 있는 것은 덮인 것이 아니라 겹친 것이다
             for (VisualElement e = top; e != null; e = e.hierarchy.parent)
                 if (owners.Contains(e)) return false;
             // 문서에서 뒤에 오는 요소만 위에 그려진다
-            return order.TryGetValue(top, out int above) && above > order[candidate.element];
-        }
-
-        // 자르는 조상(스크롤 영역 등)에 잘린 뒤의 영역. 남는 것이 없으면 false
-        static bool Clip(Rect rect, UiNode node, out Rect clipped)
-        {
-            clipped = Rect.MinMaxRect(
-                Mathf.Max(rect.xMin, node.clipMinX), Mathf.Max(rect.yMin, node.clipMinY),
-                Mathf.Min(rect.xMax, node.clipMaxX), Mathf.Min(rect.yMax, node.clipMaxY));
-            return clipped.width > 0f && clipped.height > 0f;
+            return m_Order.TryGetValue(top, out int above) && above > m_Order[element];
         }
 
         // 글자가 그려지는 범위(정규화 좌표, 왼쪽 위 원점): 잰 크기를 칸 안에서 정렬에 맞춰 놓은 것. 칸이 넉넉해도 글자가 닿지 않으면

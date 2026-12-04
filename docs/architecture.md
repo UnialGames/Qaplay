@@ -124,9 +124,9 @@ tap이 누르기 전에 보는 것. 둥근 끝은 오류 코드로 끝나는 자
 | 어셈블리 | 폴더 | 맡은 일 |
 |---|---|---|
 | `Qaplay.Api` | `Runtime/Api` | 게임 코드가 부르는 것: `GameValues`, `GameReset`, `Mocks`, `PluginCalls`, `ImageLoads`, `QaplayId`, `QaplayElement` |
-| `Qaplay.Core` | `Runtime` | 규칙(`RuleReader`, `RuleRunner`, `RuleChecker`, `RuleRecorder`), 요소(`UiNode`, `UiFinder`, `UiWait`), UI 어댑터의 인터페이스와 `UiSystem`, `Json`, 에이전트가 읽는 설정(`AgentSettings`) |
+| `Qaplay.Core` | `Runtime` | 규칙(`RuleReader`, `RuleRunner`, `RuleChecker`, `RuleRecorder`), 요소(`UiNode`, `UiFinder`, `UiWait`), UI 어댑터의 인터페이스와 `UiSystem`, 배치 판정(`UiLayout`: 어댑터는 `ILayoutProbe`로 글자의 크기와 위아래만 답한다)과 잔상 세기(`GhostCounter`). 결과는 `LayoutIssue`, `GhostImage`이고 프로토콜의 모양은 그 `ToData`가 만든다, `Json`, 에이전트가 읽는 설정(`AgentSettings`) |
 | `Qaplay.Injection` | `Runtime/Injection` | `TouchInjector`: 가상 터치스크린에 터치를 넣는다 |
-| `Qaplay.UGUI` | `Runtime/UGUI` | uGUI: 요소 읽기, 가려짐 검사, 배치 검사, 잔상, 조작 기록 |
+| `Qaplay.UGUI` | `Runtime/UGUI` | uGUI: 요소 읽기, 가려짐 검사, 배치 판정에 답하기, 그림 읽기(잔상), 조작 기록 |
 | `Qaplay.UIToolkit` | `Runtime/UIToolkit` | UI Toolkit: 같은 일 |
 | `Qaplay.Agent` | `Runtime/Agent` | `AgentServer`(연결, 스레드, 생존 신호), `AgentSession`(요청과 응답, hello), `AgentCommands`(명령 묶음 셋이 이름과 처리를 표에 등록한다. 터치를 넣는 곳 `ITouchInput`은 생성자로 받는다), `AgentLinks`, `BugReporter`와 `BugTrigger`, `FrameMeter`, `MemoryReader` |
 

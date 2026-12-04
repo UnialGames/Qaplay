@@ -24,14 +24,16 @@ namespace Qaplay.UGUI
 
         public void CheckTappable(UiDump dump, UiNode node, Vector2 point) => UguiTap.CheckHit(dump, node, point);
 
-        public List<object> Layout(ICollection<string> checks) => UguiLayout.Check(checks);
+        public List<LayoutIssue> Layout(ICollection<string> checks) => UguiLayout.Check(checks);
 
-        public void Start() => UguiGhosts.Hook();
+        public void Start() => UguiGhosts.Shared.Hook();
 
-        public void Tick() => UguiGhosts.Tick();
+        public void Tick() => UguiGhosts.Shared.Tick();
 
-        public List<object> TakeGhosts() => UguiGhosts.Take();
+        public List<GhostImage> TakeGhosts() => UguiGhosts.Shared.Take();
 
         public void ListenHistory() => UguiRecorder.Listen();
+
+        public bool TakesTap(float x, float y) => UguiRecorder.Takes(x, y);
     }
 }

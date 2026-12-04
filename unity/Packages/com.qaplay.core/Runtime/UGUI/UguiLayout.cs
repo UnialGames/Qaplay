@@ -7,72 +7,41 @@ using UnityEngine.UI;
 
 namespace Qaplay.UGUI
 {
-    /// <summary>layout 명령. 지금 화면의 배치에서 문제를 찾는다: 글자 넘침, 요소 겹침. protocol/README.md의 layout.</summary>
-    public static class UguiLayout
+    /// <summary>
+    /// layout 명령의 uGUI 쪽: 글자의 크기와 그려진 범위, 무엇이 위에 있는지를 답한다. 판정은 Core의 UiLayout이 한다.
+    /// protocol/README.md의 layout.
+    /// </summary>
+    public sealed class UguiLayout : ILayoutProbe
     {
-        public static readonly string[] Checks = UiSystem.LayoutChecks;
-
-        // 겹친 넓이가 작은 쪽 넓이의 이 비율이 안 되면 넘어간다. 맞닿은 테두리나 계산 오차를 겹침으로 보지 않는다
-        const float MinOverlapShare = 0.01f;
         // TextMesh Pro의 글자 범위는 글꼴에 따라 영역을 조금 넘는다(기울임, 삐침). 글자 크기의 이 비율까지는 넘침으로 보지 않는다
         const float SlackPerFontSize = 0.15f;
-
-        // 겹침을 볼 요소 하나: 누를 수 있는 요소, 또는 누를 수 있는 요소에 들어 있지 않은 글자
-        sealed class Candidate
-        {
-            public UiNode node;
-            public string path;
-            public Transform transform;
-            /// <summary>화면에서 차지하는 영역(정규화 좌표). 누를 수 있는 요소는 자기 칸, 글자는 실제로 그려진 범위이고 마스크에 잘린 만큼 줄어 있다.</summary>
-            public Rect rect;
-        }
 
         static readonly List<RaycastResult> Hits = new List<RaycastResult>();
         static readonly Vector3[] Corners = new Vector3[4];
 
-        /// <summary>문제 목록(프로토콜의 issues 형식). checks가 null이면 모든 검사를 한다.</summary>
-        public static List<object> Check(ICollection<string> checks = null)
+        readonly UiDump m_Dump;
+
+        UguiLayout(UiDump dump)
+        {
+            m_Dump = dump;
+        }
+
+        /// <summary>문제 목록. checks가 null이면 모든 검사를 한다.</summary>
+        public static List<LayoutIssue> Check(ICollection<string> checks = null)
         {
             // 방금 바뀐 글자와 배치가 반영된 뒤의 모습으로 판정한다
             Canvas.ForceUpdateCanvases();
-            var issues = new List<object>();
-            var candidates = new List<Candidate>();
-            bool overflow = checks == null || checks.Contains("overflow"), overlap = checks == null || checks.Contains("overlap");
-
             UiDump dump = UguiDumper.Dump();
-            foreach (UiNode root in dump.roots) Walk(root, root.name, false, overflow, overlap ? candidates : null, issues);
-            if (overlap) Overlaps(candidates, dump, issues);
-            return issues;
+            return UiLayout.Check(dump, new UguiLayout(dump), checks);
         }
 
-        static void Walk(UiNode node, string path, bool insideInteractable, bool overflow, List<Candidate> candidates, List<object> issues)
-        {
-            var go = (GameObject)node.handle;
-            if (node.visible)
-            {
-                if (overflow)
-                {
-                    string reason = Overflow(go);
-                    if (reason != null)
-                        issues.Add(new Dictionary<string, object>
-                        {
-                            ["kind"] = "overflow", ["reason"] = reason, ["path"] = path, ["element"] = node.ToData(false),
-                        });
-                }
-                if (candidates != null)
-                {
-                    // 버튼 안의 글자는 버튼의 일부다. 따로 세면 버튼 둘의 겹침 하나가 여러 건으로 나온다
-                    Rect rect = default;
-                    bool take = node.interactable
-                        ? Clip(new Rect(node.x, node.y, node.w, node.h), node, out rect)
-                        : !insideInteractable && node.type == "Text" && DrawnText(go, out rect) && Clip(rect, node, out rect);
-                    if (take) candidates.Add(new Candidate { node = node, path = path, transform = go.transform, rect = rect });
-                }
-            }
-            insideInteractable |= node.interactable;
-            foreach (UiNode child in node.children)
-                Walk(child, path + "/" + child.name, insideInteractable, overflow, candidates, issues);
-        }
+        static Transform TransformOf(UiNode node) => ((GameObject)node.handle).transform;
+
+        public string Overflow(UiNode node) => Overflow((GameObject)node.handle);
+
+        public bool DrawnText(UiNode node, out Rect rect) => DrawnText((GameObject)node.handle, out rect);
+
+        public bool Contains(UiNode outer, UiNode inner) => TransformOf(inner).IsChildOf(TransformOf(outer));
 
         // ---- 글자 넘침 ----
 
@@ -112,48 +81,22 @@ namespace Qaplay.UGUI
 
         // ---- 요소 겹침 ----
 
-        static void Overlaps(List<Candidate> candidates, UiDump dump, List<object> issues)
-        {
-            // 팝업이나 패널 뒤에 깔린 요소는 뺀다. 가려져 있는 것과 그 위의 것이 겹치는 것은 의도된 모습이다
-            var owners = new HashSet<Transform>();
-            foreach (Candidate candidate in candidates) owners.Add(candidate.transform);
-            List<Candidate> shown = candidates.FindAll(c => !BehindSomething(c, owners, dump));
-
-            for (int i = 0; i < shown.Count; i++)
-            for (int j = i + 1; j < shown.Count; j++)
-            {
-                Candidate a = shown[i], b = shown[j];
-                // 부모와 자손은 겹치는 것이 당연하다
-                if (a.transform.IsChildOf(b.transform) || b.transform.IsChildOf(a.transform)) continue;
-                float width = Mathf.Min(a.rect.xMax, b.rect.xMax) - Mathf.Max(a.rect.xMin, b.rect.xMin);
-                float height = Mathf.Min(a.rect.yMax, b.rect.yMax) - Mathf.Max(a.rect.yMin, b.rect.yMin);
-                if (width <= 0f || height <= 0f) continue;
-                float share = width * height / Mathf.Min(a.rect.width * a.rect.height, b.rect.width * b.rect.height);
-                if (share < MinOverlapShare) continue;
-                issues.Add(new Dictionary<string, object>
-                {
-                    ["kind"] = "overlap", ["share"] = Math.Round(Mathf.Min(share, 1f), 2),
-                    ["path"] = a.path, ["element"] = a.node.ToData(false),
-                    ["otherPath"] = b.path, ["otherElement"] = b.node.ToData(false),
-                });
-            }
-        }
-
         // 이 요소의 가운데 위에, 겹침을 보는 요소가 아닌 무언가(팝업의 바탕, 덮개)가 입력을 막고 있는지.
         // ponytail: 가운데 한 점만 본다. 절반만 덮인 요소는 가운데가 어디냐에 따라 갈린다.
         // 입력을 막지 않는(raycastTarget이 꺼진) 바탕은 덮개로 보지 못한다. Canvas가 여럿이면 sortingOrder로만 위아래를 가린다
-        static bool BehindSomething(Candidate candidate, HashSet<Transform> owners, UiDump dump)
+        public bool Covered(UiNode node, Rect rect, HashSet<object> owners)
         {
+            Transform transform = TransformOf(node);
             EventSystem eventSystem = EventSystem.current;
             if (eventSystem == null) return false;
             var pointer = new PointerEventData(eventSystem)
             {
-                position = new Vector2(candidate.rect.center.x * dump.screenWidth, (1f - candidate.rect.center.y) * dump.screenHeight)
+                position = new Vector2(rect.center.x * m_Dump.screenWidth, (1f - rect.center.y) * m_Dump.screenHeight)
             };
             eventSystem.RaycastAll(pointer, Hits);
 
             int order = 0, depth = -1;
-            foreach (Graphic graphic in candidate.transform.GetComponentsInChildren<Graphic>())
+            foreach (Graphic graphic in transform.GetComponentsInChildren<Graphic>())
             {
                 depth = Mathf.Max(depth, graphic.depth);
                 if (graphic.canvas != null) order = graphic.canvas.rootCanvas.sortingOrder;
@@ -163,7 +106,7 @@ namespace Qaplay.UGUI
                 if (!(hit.module is GraphicRaycaster)) continue;
                 Transform top = hit.gameObject.transform;
                 // 자신과 자손, 그리고 조상(조상은 늘 뒤에 그려진다)은 덮개가 아니다
-                if (top.IsChildOf(candidate.transform) || candidate.transform.IsChildOf(top)) continue;
+                if (top.IsChildOf(transform) || transform.IsChildOf(top)) continue;
                 // 겹침을 보는 다른 요소가 위에 있는 것은 덮인 것이 아니라 겹친 것이다
                 if (OwnedBy(top, owners)) continue;
                 if (hit.sortingOrder > order || (hit.sortingOrder == order && hit.depth > depth)) return true;
@@ -171,20 +114,11 @@ namespace Qaplay.UGUI
             return false;
         }
 
-        static bool OwnedBy(Transform transform, HashSet<Transform> owners)
+        static bool OwnedBy(Transform transform, HashSet<object> owners)
         {
             for (; transform != null; transform = transform.parent)
-                if (owners.Contains(transform)) return true;
+                if (owners.Contains(transform.gameObject)) return true;
             return false;
-        }
-
-        // 마스크(스크롤 영역 등)에 잘린 뒤의 영역. 남는 것이 없으면 false
-        static bool Clip(Rect rect, UiNode node, out Rect clipped)
-        {
-            clipped = Rect.MinMaxRect(
-                Mathf.Max(rect.xMin, node.clipMinX), Mathf.Max(rect.yMin, node.clipMinY),
-                Mathf.Min(rect.xMax, node.clipMaxX), Mathf.Min(rect.yMax, node.clipMaxY));
-            return clipped.width > 0f && clipped.height > 0f;
         }
 
         // 글자가 실제로 그려진 범위(정규화 좌표, 왼쪽 위 원점). 칸이 넉넉해도 글자가 닿지 않으면 겹친 것이 아니고,

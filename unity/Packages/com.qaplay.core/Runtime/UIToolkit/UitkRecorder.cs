@@ -20,12 +20,10 @@ namespace Qaplay.UIToolkit
         {
             if (s_Listening) return;
             s_Listening = true;
-            UiRecording.Takes["uitk"] = Takes;
             Application.quitting += () =>
             {
                 s_Listening = false;
                 s_Hooked.Clear();
-                UiRecording.Takes.Remove("uitk");
             };
             Hook();
         }
@@ -78,8 +76,8 @@ namespace Qaplay.UIToolkit
             foreach (UiNode child in node.children) Index(child, into);
         }
 
-        // 그 자리(화면에 대한 비율)를 누르면 UI Toolkit의 입력을 받는 요소가 받는지(그러면 여기서 기록한다)
-        static bool Takes(float x, float y)
+        /// <summary>듣고 있는 동안, 그 자리(화면에 대한 비율, 왼쪽 위 원점)를 누르면 입력을 받는 UI Toolkit 요소가 있는지(IUiAdapter.TakesTap).</summary>
+        public static bool Takes(float x, float y)
         {
             foreach (VisualElement tree in s_Hooked)
             {
@@ -94,104 +92,33 @@ namespace Qaplay.UIToolkit
     }
 
     /// <summary>
-    /// UI Toolkit의 이미지 잔상: 게임이 ImageLoads로 알린 불러오기마다, 새 그림이 오기 전에 이전 그림이 보인 프레임을 센다(uGUI의 UguiGhosts에 해당한다).
-    /// 그림은 Image 요소의 것이거나, 요소에 직접 준 배경 그림이다.
+    /// ghosting 명령의 UI Toolkit 쪽: 그림을 그리는 것은 Image 요소이거나 요소에 직접 준 배경 그림이다. 세는 일은 Core의 GhostCounter가 한다.
     /// </summary>
-    public static class UitkGhosts
+    public sealed class UitkGhosts : GhostCounter
     {
-        sealed class Load
-        {
-            public VisualElement element;
-            /// <summary>불러오기를 시작할 때 보여 주던 그림.</summary>
-            public Object previous;
-            public string path, picture;
-            public int frames;
-            public double ms;
-            public bool finished;
-        }
+        /// <summary>UI Toolkit 어댑터가 쓰는 하나(UguiGhosts.Shared와 같은 까닭).</summary>
+        public static readonly UitkGhosts Shared = new UitkGhosts();
 
-        static readonly List<Load> s_Loads = new List<Load>();
-        static double s_LastTick;
+        protected override object ImageOf(object given) => given as VisualElement;
 
-        /// <summary>게임의 알림을 받기 시작한다. 여러 번 불러도 된다.</summary>
-        public static void Hook()
-        {
-            ImageLoads.OnElementStarted = Started;
-            ImageLoads.OnElementFinished = Finished;
-            s_LastTick = Time.realtimeSinceStartupAsDouble;
-        }
-
-        static void Started(VisualElement element)
-        {
-            if (element == null) return;
-            // 같은 이미지의 앞 불러오기가 끝나기 전에 다시 시작했으면, 앞의 것은 거기서 끝난 것으로 친다
-            Finished(element);
-            Object previous = PictureOf(element);
-            // 보여 주던 그림이 없으면 잔상이 될 것도 없다
-            if (previous == null) return;
-            s_Loads.Add(new Load { element = element, previous = previous, path = PathOf(element), picture = previous.name });
-        }
-
-        static void Finished(VisualElement element)
-        {
-            foreach (Load load in s_Loads)
-                if (load.element == element) load.finished = true;
-            // 잔상이 없었던 불러오기는 남길 것이 없다
-            s_Loads.RemoveAll(load => load.finished && load.frames == 0);
-        }
-
-        /// <summary>프레임마다 한 번 부른다. 불러오는 중인 이미지가 아직 이전 그림을 보여 주고 있으면 그 프레임을 센다.</summary>
-        public static void Tick()
-        {
-            double now = Time.realtimeSinceStartupAsDouble, ms = (now - s_LastTick) * 1000.0;
-            s_LastTick = now;
-            foreach (Load load in s_Loads)
-            {
-                if (load.finished) continue;
-                // 불러오는 중에 화면에서 빠진 이미지(닫힌 팝업 등)
-                if (load.element.panel == null) load.finished = true;
-                else if (Showing(load.element) && PictureOf(load.element) == load.previous)
-                {
-                    load.frames++;
-                    load.ms += ms;
-                }
-            }
-            s_Loads.RemoveAll(load => load.finished && load.frames == 0);
-        }
-
-        /// <summary>앞의 호출부터 지금까지 잔상이 보인 이미지들(프로토콜의 images 형식)을 돌려주고 새로 세기 시작한다.</summary>
-        public static List<object> Take()
-        {
-            var images = new List<object>();
-            foreach (Load load in s_Loads)
-            {
-                if (load.frames == 0) continue;
-                images.Add(new Dictionary<string, object>
-                {
-                    ["path"] = load.path, ["picture"] = load.picture, ["frames"] = load.frames, ["ms"] = System.Math.Round(load.ms),
-                });
-                load.frames = 0;
-                load.ms = 0;
-            }
-            s_Loads.RemoveAll(load => load.finished);
-            return images;
-        }
+        protected override bool Gone(object image) => ((VisualElement)image).panel == null;
 
         // 화면에 그려지고 있는지: 자신과 조상 가운데 꺼졌거나(display: none), 숨겼거나, 투명한 것이 없다
         // ponytail: 화면 밖으로 나간 이미지, 잘린 이미지, 다른 요소에 가려진 이미지는 가리지 않는다(uGUI와 같은 한계)
-        static bool Showing(VisualElement element)
+        protected override bool Showing(object image)
         {
+            var element = (VisualElement)image;
             if (element.resolvedStyle.visibility != Visibility.Visible) return false;
             for (VisualElement e = element; e != null; e = e.hierarchy.parent)
                 if (e.resolvedStyle.display == DisplayStyle.None || e.resolvedStyle.opacity <= 0f) return false;
             return true;
         }
 
-        // 이 요소가 지금 보여 주는 그림. 없으면 null
-        static Object PictureOf(VisualElement element)
+        protected override Object PictureOf(object image)
         {
-            if (element is Image image)
-                return image.image != null ? image.image : image.sprite != null ? image.sprite : (Object)image.vectorImage;
+            var element = (VisualElement)image;
+            if (element is Image picture)
+                return picture.image != null ? picture.image : picture.sprite != null ? picture.sprite : (Object)picture.vectorImage;
             Background background = element.resolvedStyle.backgroundImage;
             return background.texture != null ? background.texture
                 : background.sprite != null ? background.sprite
@@ -199,8 +126,9 @@ namespace Qaplay.UIToolkit
         }
 
         // layout과 같은 경로: 문서(GameObject의 이름)부터의 이름을 /로 이은 것
-        static string PathOf(VisualElement element)
+        protected override string PathOf(object image)
         {
+            var element = (VisualElement)image;
             var names = new List<string>();
             VisualElement root = null;
             foreach (UIDocument document in Object.FindObjectsByType<UIDocument>(FindObjectsSortMode.None))

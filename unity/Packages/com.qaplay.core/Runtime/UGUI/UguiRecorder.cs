@@ -128,6 +128,15 @@ namespace Qaplay.UGUI
             return RuleRecorder.TapLine(RuleRecorder.SelectorFor(dump, node));
         }
 
+        /// <summary>듣고 있는 동안, 그 자리(화면에 대한 비율, 왼쪽 위 원점)를 누르면 클릭을 받는 uGUI 요소가 있는지(IUiAdapter.TakesTap).</summary>
+        public static bool Takes(float x, float y)
+        {
+            EventSystem eventSystem = EventSystem.current;
+            if (!s_Listening || eventSystem == null) return false;
+            eventSystem.RaycastAll(new PointerEventData(eventSystem) { position = new Vector2(x * Screen.width, (1f - y) * Screen.height) }, Hits);
+            return Hits.Count > 0 && ExecuteEvents.GetEventHandler<IPointerClickHandler>(Hits[0].gameObject) != null;
+        }
+
         static UiNode NodeOf(List<UiNode> nodes, GameObject target)
         {
             foreach (UiNode node in nodes)

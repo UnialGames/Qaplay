@@ -60,9 +60,9 @@ public class LayoutTests
     static List<string> Issues()
     {
         var found = new List<string>();
-        foreach (Dictionary<string, object> issue in UguiLayout.Check(new[] { "overflow" }))
-            if (((string)issue["path"]).StartsWith("LayoutCanvas/"))
-                found.Add(((string)issue["path"]).Substring("LayoutCanvas/".Length) + " " + issue["reason"]);
+        foreach (LayoutIssue issue in UguiLayout.Check(new[] { "overflow" }))
+            if (issue.path.StartsWith("LayoutCanvas/"))
+                found.Add(issue.path.Substring("LayoutCanvas/".Length) + " " + issue.reason);
         return found;
     }
 
@@ -70,9 +70,9 @@ public class LayoutTests
     static List<string> Overlaps()
     {
         var found = new List<string>();
-        foreach (Dictionary<string, object> issue in UguiLayout.Check(new[] { "overlap" }))
-            if (((string)issue["path"]).StartsWith("LayoutCanvas/") && ((string)issue["otherPath"]).StartsWith("LayoutCanvas/"))
-                found.Add(((string)issue["path"]).Substring("LayoutCanvas/".Length) + "~" + ((string)issue["otherPath"]).Substring("LayoutCanvas/".Length));
+        foreach (LayoutIssue issue in UguiLayout.Check(new[] { "overlap" }))
+            if (issue.path.StartsWith("LayoutCanvas/") && issue.otherPath.StartsWith("LayoutCanvas/"))
+                found.Add(issue.path.Substring("LayoutCanvas/".Length) + "~" + issue.otherPath.Substring("LayoutCanvas/".Length));
         return found;
     }
 
@@ -122,12 +122,16 @@ public class LayoutTests
 
         CollectionAssert.AreEquivalent(new[] { "A~B" }, Overlaps());
 
-        Dictionary<string, object> issue = null;
-        foreach (Dictionary<string, object> found in UguiLayout.Check(new[] { "overlap" }))
-            if ((string)found["path"] == "LayoutCanvas/A") issue = found;
-        Assert.AreEqual("overlap", issue["kind"]);
-        Assert.AreEqual(50.0 * 40.0 / (200.0 * 60.0), (double)issue["share"], 0.011, "작은 쪽 넓이에서 겹친 비율");
-        Assert.AreEqual("B", ((Dictionary<string, object>)issue["otherElement"])["name"]);
+        LayoutIssue issue = null;
+        foreach (LayoutIssue found in UguiLayout.Check(new[] { "overlap" }))
+            if (found.path == "LayoutCanvas/A") issue = found;
+        Assert.AreEqual("overlap", issue.kind);
+        Assert.AreEqual(50.0 * 40.0 / (200.0 * 60.0), issue.share, 0.011, "작은 쪽 넓이에서 겹친 비율");
+        Assert.AreEqual("B", issue.otherElement.name);
+        // 프로토콜의 모양은 ToData 한 곳에서 만든다
+        Dictionary<string, object> data = issue.ToData();
+        CollectionAssert.AreEqual(new[] { "kind", "share", "path", "element", "otherPath", "otherElement" }, data.Keys);
+        Assert.AreEqual("B", ((Dictionary<string, object>)data["otherElement"])["name"]);
     }
 
     // 글자는 칸이 아니라 실제로 그려진 범위로 견준다

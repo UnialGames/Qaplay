@@ -30,13 +30,14 @@ public class UiAdapterTests
             if (covered) throw UiTap.NotTappable("occluded", node.name + " is covered by FakeCover");
         }
 
-        public List<object> Layout(ICollection<string> checks) =>
-            new List<object> { new Dictionary<string, object> { ["kind"] = "overflow", ["path"] = "FakePanel/FakeButton" } };
+        public List<LayoutIssue> Layout(ICollection<string> checks) =>
+            new List<LayoutIssue> { new LayoutIssue { kind = "overflow", reason = "spilled", path = "FakePanel/FakeButton", element = new UiNode { name = "FakeButton" } } };
 
         public void Start() { }
         public void Tick() { }
-        public List<object> TakeGhosts() => new List<object>();
+        public List<GhostImage> TakeGhosts() => new List<GhostImage>();
         public void ListenHistory() => UiRecording.Record("- tapOn: { id: fake.ok }");
+        public bool TakesTap(float x, float y) => false;
     }
 
     [UnityTest]
@@ -69,7 +70,7 @@ public class UiAdapterTests
         Assert.AreEqual("occluded", e.reason);
 
         // 배치 문제와 조작 이력도 어댑터마다 모은다
-        Assert.IsTrue(ui.Layout(null).Exists(issue => "FakePanel/FakeButton".Equals(((Dictionary<string, object>)issue)["path"])));
+        Assert.IsTrue(ui.Layout(null).Exists(issue => issue.path == "FakePanel/FakeButton"));
         ui.ListenHistory();
         CollectionAssert.Contains(ui.History(), "- tapOn: { id: fake.ok }");
 

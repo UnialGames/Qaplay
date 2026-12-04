@@ -71,16 +71,11 @@ namespace Qaplay
         /// <summary>기록한 줄을 규칙 파일의 내용으로 돌려준다.</summary>
         public static string ToYaml() => string.Join("\n", Lines) + "\n";
 
-        /// <summary>
-        /// 어댑터가 건다(이름은 어댑터의 이름): 그 자리(화면에 대한 비율, 왼쪽 위 원점)를 누르면 자기 UI의 요소가 받아 자기가 기록하는지.
-        /// 한 번의 누름을 두 UI 시스템이 함께 듣는 화면에서, 남의 요소를 누른 것을 "받는 요소가 없다"고 적지 않게 한다.
-        /// </summary>
-        public static readonly Dictionary<string, Func<float, float, bool>> Takes = new Dictionary<string, Func<float, float, bool>>();
-
+        /// <summary>그 자리를 다른 어댑터(이름이 adapter가 아닌 것)의 요소가 받아 그쪽이 기록하는지(IUiAdapter.TakesTap).</summary>
         public static bool TakenByAnother(string adapter, float x, float y)
         {
-            foreach (KeyValuePair<string, Func<float, float, bool>> pair in Takes)
-                if (pair.Key != adapter && pair.Value(x, y)) return true;
+            foreach (IUiAdapter other in UiAdapters.All)
+                if (other.Name != adapter && other.TakesTap(x, y)) return true;
             return false;
         }
 

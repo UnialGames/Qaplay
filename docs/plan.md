@@ -689,7 +689,7 @@ UI Toolkit의 배치 검사, 조작 기록, 잔상(조각 2)
 - 조작 기록: 기록이 쌓이는 곳을 코어의 `UiRecording` 하나로 옮겼다(전에는 uGUI 쪽에 있었다). 어댑터들은 듣기만 하고 줄을 거기에 넣는다. UI 시스템이 둘이어도 조작이 일어난 순서로 쌓이고, Rules 창과 버그 제보의 재현 스텝이 UI Toolkit 화면에서도 된다. `IUiAdapter.History`는 없앴다
   - UI Toolkit은 패널마다 누름과 클릭을 듣는다(`UitkRecorder`). 누른 순간에(요소들이 처리하기 전) 줄을 정해 두고 클릭 이벤트가 오면 기록한다. 셀렉터는 화면 전체(두 UI 시스템)에서 하나로 정해지게 고른다
   - 만들면서 고친 것: 처음에는 뗌 이벤트로 탭을 확정했는데 한 줄도 기록되지 않았다. 버튼이 누름을 잡으면(포인터 캡처) 뗌이 패널의 맨 위까지 오지 않는 것으로 보인다. 클릭 이벤트로 바꾸니 기록됐다
-  - 한 번의 누름을 두 UI 시스템이 함께 듣는 화면(EventSystem이 있는 UI Toolkit 화면)에서, uGUI 쪽이 UI Toolkit의 요소를 누른 것을 "받는 요소가 없다"고 적지 않게 서로 묻는다(`UiRecording.Takes`)
+  - 한 번의 누름을 두 UI 시스템이 함께 듣는 화면(EventSystem이 있는 UI Toolkit 화면)에서, uGUI 쪽이 UI Toolkit의 요소를 누른 것을 "받는 요소가 없다"고 적지 않게 서로 묻는다(`IUiAdapter.TakesTap`)
   - 받는 요소가 없는 자리를 누른 것의 주석 줄은 uGUI 쪽만 적는다(EventSystem이 있을 때)
 - 이미지 잔상(`UitkGhosts`): `ImageLoads.Started/Finished`가 UI Toolkit의 요소도 받는다. 그림은 `Image` 요소의 것이거나 요소에 직접 준 배경 그림이다
 - 에디터의 Dump UI 메뉴는 등록된 어댑터 모두의 요소를 찍는다

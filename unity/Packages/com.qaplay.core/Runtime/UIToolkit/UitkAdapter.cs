@@ -26,19 +26,21 @@ namespace Qaplay.UIToolkit
 
         public void CheckTappable(UiDump dump, UiNode node, Vector2 point) => UitkDumper.CheckHit(node, point);
 
-        public List<object> Layout(ICollection<string> checks) => UitkLayout.Check(checks);
+        public List<LayoutIssue> Layout(ICollection<string> checks) => UitkLayout.Check(checks);
 
-        public void Start() => UitkGhosts.Hook();
+        public void Start() => UitkGhosts.Shared.Hook();
 
         public void Tick()
         {
-            UitkGhosts.Tick();
+            UitkGhosts.Shared.Tick();
             UitkRecorder.Hook();
         }
 
-        public List<object> TakeGhosts() => UitkGhosts.Take();
+        public List<GhostImage> TakeGhosts() => UitkGhosts.Shared.Take();
 
         public void ListenHistory() => UitkRecorder.Listen();
+
+        public bool TakesTap(float x, float y) => UitkRecorder.Takes(x, y);
     }
 
     /// <summary>UI Toolkit 화면을 UiNode 트리로 뽑는다. display: none인 요소는 비활성 요소처럼 나오지 않는다.</summary>

@@ -138,15 +138,15 @@ namespace Qaplay.Agent
         {
             // 한 프레임을 기다린다. 방금 생긴 요소도 한 번 그려진 뒤라야 무엇이 무엇 위에 있는지(그리는 순서)를 알 수 있다
             yield return null;
-            result["issues"] = m_Ui.Layout(checks);
+            result["issues"] = m_Ui.Layout(checks).ConvertAll(issue => (object)issue.ToData());
         }
 
         IEnumerator Ghosting(Dictionary<string, object> args, Dictionary<string, object> result)
         {
-            List<object> images = m_Ui.TakeGhosts();
+            List<GhostImage> images = m_Ui.TakeGhosts();
             int frames = 0;
-            foreach (Dictionary<string, object> image in images) frames += (int)image["frames"];
-            result["images"] = images;
+            foreach (GhostImage image in images) frames += image.frames;
+            result["images"] = images.ConvertAll(image => (object)image.ToData());
             result["frames"] = frames;
             return null;
         }

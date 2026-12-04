@@ -24,8 +24,8 @@ namespace Qaplay
         /// </summary>
         void CheckTappable(UiDump dump, UiNode node, Vector2 point);
 
-        /// <summary>화면 배치 문제(글자 넘침, 요소 겹침). checks는 UiSystem.LayoutChecks 가운데 몇 개, null이면 전부.</summary>
-        List<object> Layout(ICollection<string> checks);
+        /// <summary>화면 배치 문제(글자 넘침, 요소 겹침). checks는 UiSystem.LayoutChecks 가운데 몇 개, null이면 전부. 판정은 UiLayout.Check에 맡긴다.</summary>
+        List<LayoutIssue> Layout(ICollection<string> checks);
 
         /// <summary>게임이 시작될 때 한 번, 씬을 읽기 전에 부른다(이미지 잔상 감시를 건다).</summary>
         void Start();
@@ -33,11 +33,17 @@ namespace Qaplay
         /// <summary>매 프레임 부른다.</summary>
         void Tick();
 
-        /// <summary>지금까지 모은 이미지 잔상 기록을 넘기고 비운다.</summary>
-        List<object> TakeGhosts();
+        /// <summary>지금까지 모은 이미지 잔상 기록을 넘기고 비운다(GhostCounter.Take).</summary>
+        List<GhostImage> TakeGhosts();
 
         /// <summary>사람의 조작을 듣기 시작한다. 들은 조작은 규칙 파일의 줄로 UiRecording.Record에 넣는다(버그 제보의 재현 스텝, Rules 창의 기록).</summary>
         void ListenHistory();
+
+        /// <summary>
+        /// 듣고 있는 동안, 그 자리(화면에 대한 비율, 왼쪽 위 원점)를 누르면 이 UI 시스템의 요소가 받아 이 어댑터가 기록하는지.
+        /// 한 번의 누름을 두 UI 시스템이 함께 듣는 화면에서, 남의 요소를 누른 것을 "받는 요소가 없다"고 적지 않게 한다(UiRecording.TakenByAnother).
+        /// </summary>
+        bool TakesTap(float x, float y);
     }
 
     /// <summary>등록된 UI 어댑터들. 어댑터의 어셈블리가 읽힐 때(SubsystemRegistration) 스스로 넣는다.</summary>
@@ -152,16 +158,16 @@ namespace Qaplay
 
         public IEnumerator Until(UiSelector selector, string state, int timeoutMs) => UiWait.Until(Dump, selector, state, timeoutMs);
 
-        public List<object> Layout(ICollection<string> checks)
+        public List<LayoutIssue> Layout(ICollection<string> checks)
         {
-            var issues = new List<object>();
+            var issues = new List<LayoutIssue>();
             foreach (IUiAdapter adapter in m_Adapters) issues.AddRange(adapter.Layout(checks));
             return issues;
         }
 
-        public List<object> TakeGhosts()
+        public List<GhostImage> TakeGhosts()
         {
-            var images = new List<object>();
+            var images = new List<GhostImage>();
             foreach (IUiAdapter adapter in m_Adapters) images.AddRange(adapter.TakeGhosts());
             return images;
         }
