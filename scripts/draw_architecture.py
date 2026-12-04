@@ -694,6 +694,7 @@ svg { color: #5A6675; font-family: "Malgun Gothic", "Apple SD Gothic Neo", "Noto
 .d-mono { font-family: "Cascadia Mono", Consolas, "D2Coding", monospace; }
 .d-msg { font-size: 12px; fill: #1B2430; stroke: none; }
 .d-n { fill: #2B6C8C; font-weight: 600; }
+.d-warn { fill: #FBE9E4; stroke: #B5482A; }
 """
 
 
@@ -704,17 +705,18 @@ def standalone(svg):
             + "<style>" + STYLE + "</style>" + '<rect width="100%" height="100%" fill="#FFFFFF"/>' + rest + "\n")
 
 
-def files():
+def files(diagrams=None):
     """(파일 이름, 내용, 설명글)을 문서에 나오는 차례로."""
-    return [("%02d-%s.svg" % (n, make.__name__.replace("_", "-")), standalone(make()), caption) for n, (make, caption) in enumerate(DIAGRAMS, 1)]
+    return [("%02d-%s.svg" % (n, make.__name__.replace("_", "-")), standalone(make()), caption) for n, (make, caption) in enumerate(diagrams or DIAGRAMS, 1)]
 
 
-def main():
+def main(folder="architecture", diagrams=None):
+    """docs 아래 그 폴더에 그림을 쓴다. 다른 문서의 그림을 그리는 스크립트도 이것을 부른다."""
     import os
     import sys
-    folder = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "docs", "architecture")
+    folder = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "docs", folder)
     stale = []
-    for name, content, _ in files():
+    for name, content, _ in files(diagrams):
         path = os.path.join(folder, name)
         if "--check" in sys.argv:
             if not os.path.exists(path) or open(path, encoding="utf-8").read() != content:
@@ -724,7 +726,7 @@ def main():
         open(path, "w", encoding="utf-8", newline="\n").write(content)
         print(name)
     if stale:
-        sys.exit("다시 만들어야 한다 (python scripts/draw_architecture.py): " + ", ".join(stale))
+        sys.exit("다시 만들어야 한다 (python " + sys.argv[0] + "): " + ", ".join(stale))
 
 
 if __name__ == "__main__":
