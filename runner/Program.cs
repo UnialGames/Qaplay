@@ -316,7 +316,7 @@ namespace Qaplay.Runner
                     if (Failure.Interrupts(outcome.failureCode))
                     {
                         // 끝까지 가지 못한 규칙: 결과로 남기지 않고, 뒤의 규칙도 돌리지 않는다
-                        stop.reason = outcome.failures[outcome.failures.Count - 1];
+                        stop.reason = RunStop.Requested ? RunStop.Reason : outcome.failures[outcome.failures.Count - 1];
                         stop.rule = file;
                         Console.WriteLine("STOP  " + file + "\n      " + stop.reason);
                         continue;

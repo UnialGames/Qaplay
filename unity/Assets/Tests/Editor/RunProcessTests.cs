@@ -51,7 +51,7 @@ namespace Qaplay.EditorTests
         [Test]
         public void Run_ShowsTheLinesAndReadsTheResult()
         {
-            string runner = FakeRunner("echo PASS  a.yaml 1>&2\necho {\"passed\": 1, \"rules\": [{\"name\": \"a\"}]}\nexit /b 0\n");
+            string runner = FakeRunner("1>&2 echo PASS  a.yaml\necho {\"passed\": 1, \"rules\": [{\"name\": \"a\"}]}\nexit /b 0\n");
             RunProcess run = RunProcess.Start(runner, m_Folder, "rules");
             WaitEnd(run, 10);
             Assert.AreEqual(0, run.ExitCode);
@@ -64,7 +64,7 @@ namespace Qaplay.EditorTests
         public void Stop_TellsTheRunnerAndItEndsWithWhatFinished()
         {
             // 가짜 러너는 표준 입력의 한 줄을 기다리고, 받으면 멈춘 결과를 내고 3으로 끝난다
-            string runner = FakeRunner("echo PASS  a.yaml 1>&2\nset /p line=\necho STOP  b.yaml 1>&2\necho {\"passed\": 1, \"stopped\": \"%line%\"}\nexit /b 3\n");
+            string runner = FakeRunner("1>&2 echo PASS  a.yaml\nset /p line=\n1>&2 echo STOP  b.yaml\necho {\"passed\": 1, \"stopped\": \"%line%\"}\nexit /b 3\n");
             RunProcess run = RunProcess.Start(runner, m_Folder);
             run.Pump();
             Assert.IsTrue(run.Running);
@@ -110,7 +110,7 @@ namespace Qaplay.EditorTests
         [Test]
         public void Script_RunsTheRunnerWithItsArguments()
         {
-            string runner = FakeRunner("echo got %* 1>&2\nexit /b 0\n");
+            string runner = FakeRunner("1>&2 echo got %*\nexit /b 0\n");
             QaplayScripts.Write(m_Folder, runner, "1.0.0");
             var start = new System.Diagnostics.ProcessStartInfo(QaplayScripts.Windows(m_Folder), "run rules")
             {
