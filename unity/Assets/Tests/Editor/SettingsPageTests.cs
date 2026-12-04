@@ -96,6 +96,32 @@ namespace Qaplay.EditorTests
             Assert.That(Find(StartChecklist.Items(pc, m_Folder, kind => true), QaplayPage.Game).mark, Is.EqualTo(StartChecklist.Mark.Todo), "the PC build is not there");
         }
 
+        [Test]
+        public void Diagnostics_TellTheVersionsAndTheShape_NeverAddressesIdsOrTokens()
+        {
+            const string home = @"C:\Users\someone";
+            var settings = new Dictionary<string, object>
+            {
+                ["target"] = new Dictionary<string, object> { ["kind"] = "android", ["package"] = "com.secret.game" },
+                ["rules"] = new List<object> { "rules", "more" },
+                ["sheet"] = new Dictionary<string, object> { ["type"] = "google", ["sheet"] = "https://docs.google.com/spreadsheets/d/SECRET-SHEET" },
+                ["issues"] = new Dictionary<string, object> { ["type"] = "jira", ["site"] = "https://secret.atlassian.net", ["project"] = "SECRET" },
+            };
+            var modules = (Dictionary<string, object>)Json.Parse("{\"modules\":[{\"name\":\"jira\",\"provides\":[\"issues jira\"],\"bundled\":true},"
+                                                                 + "{\"name\":\"odd\",\"problem\":\"cannot read C:\\\\Users\\\\someone\\\\x.dll\",\"bundled\":false}]}");
+            string text = Diagnostics.Text(new Diagnostics.Facts
+            {
+                package = "0.3.0", unity = "6000.3.29f1", os = "Windows 11", platform = "win-x64", runner = home + @"\.qaplay\runner\0.3.0\qaplay.exe", runnerVersion = "0.2.0",
+                home = home, modules = modules, settings = settings, checklist = StartChecklist.Items(settings, m_Folder, kind => false),
+            });
+
+            foreach (string expected in new[] { "package: 0.3.0", "unity: 6000.3.29f1", @"runner: ~\.qaplay\runner\0.3.0\qaplay.exe (version 0.2.0)", "runner mismatch",
+                         "module jira: issues jira", @"module odd: problem: cannot read ~\x.dll (not bundled)", "target: android", "rules folders: 2", "sheet: google", "issues: jira" })
+                Assert.That(text, Does.Contain(expected));
+            foreach (string secret in new[] { "SECRET", "secret", "someone", "https://" })
+                Assert.That(text, Does.Not.Contain(secret), "never " + secret);
+        }
+
         static QaplayRunner.Result Answer(string json, string error = "") =>
             new QaplayRunner.Result { json = json == null ? null : (Dictionary<string, object>)Json.Parse(json), error = error };
 

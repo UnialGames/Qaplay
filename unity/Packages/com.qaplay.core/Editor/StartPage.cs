@@ -16,6 +16,7 @@ namespace Qaplay.Editor
         static GUIStyle MarkStyle => s_Mark ??= new GUIStyle(EditorStyles.miniBoldLabel) { alignment = TextAnchor.MiddleCenter };
 
         List<string> m_Problems;
+        bool m_Copied;
 
         public StartPage() : base(QaplayPage.Start)
         {
@@ -211,6 +212,23 @@ namespace Qaplay.Editor
                 () => RunWindow.Open(), L("Run window", "실행 창"));
             DrawScriptsRow(runner);
             Hint(L("The language of these pages and where the runner is are set per PC in Preferences > qaplay.", "이 화면의 언어와 러너의 위치는 PC마다 Preferences > qaplay에서 정합니다."));
+
+            // ---- 물을 때 ----
+            EditorGUILayout.Space(8);
+            if (GUILayout.Button(L("Copy diagnostics", "진단 복사"), GUILayout.Height(24)))
+            {
+                EditorGUIUtility.systemCopyBuffer = Diagnostics.Text(new Diagnostics.Facts
+                {
+                    package = QaplayRunnerInstall.Version, unity = Application.unityVersion, os = SystemInfo.operatingSystem, platform = QaplayRunnerInstall.Platform,
+                    runner = runner, runnerVersion = QaplayRunner.VersionOf(runner), home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
+                    inputCompiled = QaplayInput.Compiled, inputTurnedOn = QaplayInput.TurnedOn, modules = QaplayModules.Read(true),
+                    settings = m_Settings, settingsError = m_Error, checklist = StartChecklist.Items(m_Settings, ProjectFolder, QaBuild),
+                });
+                m_Copied = true;
+            }
+            if (m_Copied) EditorGUILayout.HelpBox(L("Copied to the clipboard.", "클립보드에 복사했습니다."), MessageType.Info);
+            Hint(L("When something does not work, paste this where you ask (an issue, a chat). It has the versions and the shape of the settings, never addresses, ids, names or tokens.",
+                "안 될 때 묻는 곳(이슈, 채팅)에 붙여 넣으세요. 버전과 설정의 모양만 들어 있고 주소, 아이디, 이름, 토큰은 들어가지 않습니다."));
         }
     }
 
