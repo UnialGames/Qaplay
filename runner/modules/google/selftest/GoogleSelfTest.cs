@@ -253,7 +253,7 @@ namespace Qaplay.Runner
                 Check(File.Exists(GoogleKey.DefaultFile) && GoogleKey.Read(GoogleKey.DefaultFile).Email == Email, "the key is kept outside the project");
                 string written = File.ReadAllText(settings);
                 Check(!written.Contains("private_key") && !written.Contains("downloaded-key") && !written.Contains("google-key"), "the settings file holds no secret and no path to one");
-                SheetConfig config = SheetConfig.Load(settings, providers);
+                SheetConfig config = SheetSettings.Load(settings, providers);
                 Check(config.Type == "google" && GoogleSheet.IdOf(config.Value("spreadsheet")) == Id && config.Tc == "TC" && config.Summary == "요약" && config.Column("tc") == "TC 번호"
                       && config.Column("expected") == "기대 결과" && config.Column("rule") == "규칙 상태" && config.Label("passed") == "통과",
                     "a sheet with Korean columns gets Korean settings, and its own column names are found");
@@ -328,7 +328,7 @@ namespace Qaplay.Runner
                 Check(asked.FindAll(q => q.StartsWith("Address")).Count == 2 && asked.FindAll(q => q.StartsWith("Which tab")).Count == 2, "a wrong answer is asked again");
                 Check(google.Cell("Sheet1", 0, 0) == "TC 번호" && google.Cell("Sheet1", 0, 2) == "기대 결과" && google.Cell("Sheet1", 0, 3) == "규칙 상태" && google.Cell("Notes", 0, 0) == "memo",
                     "an empty tab gets the column names; other tabs are left alone");
-                Check(SheetConfig.Load(second, providers).Rules.Count == 0 && SheetConfig.Load(second, providers).Tc == "Sheet1", "the answers end up in the settings");
+                Check(SheetSettings.Load(second, providers).Rules.Count == 0 && SheetSettings.Load(second, providers).Tc == "Sheet1", "the answers end up in the settings");
 
                 // ---- 설정 화면이 부르는 명령: 키의 상태와 넣기, 시트의 탭과 칸 ----
                 Console.SetOut(TextWriter.Null);
@@ -365,7 +365,7 @@ namespace Qaplay.Runner
                         "tc", "init", "--settings", picked, "--spreadsheet", Id, "--tab", "케이스", "--rules", Path.Combine(folder, "rules"),
                         "--tc-column", "코드", "--content-column", "절차서", "--expected-column", "합격 기준",
                     }), providers, question => null, said.Add) == 0, "init takes the columns the setup window picked");
-                    SheetConfig pickedConfig = SheetConfig.Load(picked, providers);
+                    SheetConfig pickedConfig = SheetSettings.Load(picked, providers);
                     Check(pickedConfig.Column("tc") == "코드" && pickedConfig.Column("expected") == "합격 기준" && pickedConfig.Summary == "요약"
                           && providers.Sheet(pickedConfig).List()[0].id == "A-1", "unusual column names work once they are picked");
                     try
@@ -385,7 +385,7 @@ namespace Qaplay.Runner
                 catch (UsageException e) { Check(e.Message.Contains("--type csv|google"), "init says which option is missing"); }
 
                 File.WriteAllText(settings, "{\"sheet\": {\"type\": \"google\", \"tc\": \"TC\"}}");
-                try { SheetConfig.Load(settings, providers); Check(false, "a google sheet without an address is refused"); }
+                try { SheetSettings.Load(settings, providers); Check(false, "a google sheet without an address is refused"); }
                 catch (UsageException) { }
             }
             finally

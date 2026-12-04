@@ -7,52 +7,11 @@ using System.Runtime.Loader;
 namespace Qaplay.Runner
 {
     /// <summary>
-    /// 모듈이 더하는 명령 하나: qaplay {Group} {Name} ... (예: Google 모듈의 qaplay tc key).
-    /// 코어는 그 묶음(tc)의 하위 명령 가운데 자기가 모르는 것을 모듈에게 넘긴다.
-    /// </summary>
-    interface IModuleCommand
-    {
-        string Group { get; }
-        string Name { get; }
-        /// <summary>그 묶음의 사용법에 덧붙일 줄.</summary>
-        string Usage { get; }
-        /// <summary>이 명령이 받는 옵션 가운데 코어가 모르는 것의 이름(--site면 site). 코어는 설치된 모듈이 내놓은 것만 받아들인다.</summary>
-        string[] Options => Array.Empty<string>();
-        /// <summary>settings는 코어가 읽은 프로젝트 설정이다(--settings, 없으면 qaplay.json).</summary>
-        int Run(Args args, ProjectSettings settings);
-    }
-
-    /// <summary>
-    /// 이 PC의 사용자 폴더(.qaplay): 로그인, 키, 토큰처럼 저장소에 넣지 않는 것을 둔다. 환경 변수 QAPLAY_HOME으로 바꾼다.
-    /// 코어와 모듈이 모두 여기서 찾는다.
-    /// </summary>
-    static class QaplayHome
-    {
-        public static string Folder
-        {
-            get
-            {
-                string home = Environment.GetEnvironmentVariable("QAPLAY_HOME");
-                return string.IsNullOrEmpty(home) ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".qaplay") : home;
-            }
-        }
-
-        public static string File(string name) => Path.Combine(Folder, name);
-    }
-
-    /// <summary>모듈의 자체 검사. qaplay selftest가 설치된 모듈마다 부른다. 실패하면 InvalidOperationException.</summary>
-    interface IModuleSelfTest
-    {
-        void Run();
-    }
-
-    /// <summary>
     /// 선택 설치 모듈. 러너 옆 modules 폴더의 폴더 하나가 모듈 하나다: modules/xlsx/qaplay.xlsx.dll과 그것이 쓰는 라이브러리들.
-    /// 코어(qaplay)는 외부 라이브러리를 쓰지 않는다. 연동(Excel, Google Sheets, Jira)은 모듈이 코어의 확장 지점
-    /// (ISheetProvider, IIssueTracker, IModuleCommand)을 구현해 더한다. 모듈을 빼면 그 연동만 없어지고 나머지는 그대로 돈다.
+    /// 코어(qaplay)는 외부 라이브러리를 쓰지 않는다. 연동(Excel, Google Sheets, Jira)은 모듈이 공개된 약속(qaplay.contract:
+    /// ISheetProvider, IIssueTracker, IModuleCommand, IConnectFlow)을 구현해 더한다. 모듈을 빼면 그 연동만 없어지고 나머지는 그대로 돈다.
+    /// 러너와 함께 온 모듈은 modules/bundled.txt에 해시가 있다. 그 밖의 모듈은 "밖에서 온 모듈"로 알린다: 러너의 권한으로 돌아 이 PC의 토큰을 읽을 수 있다.
     /// </summary>
-    // ponytail: 모듈은 이 저장소의 것만 있어 코어가 InternalsVisibleTo로 안을 보여 준다. 다른 사람이 모듈을 만들게 되면
-    // 확장 지점을 public 계약 어셈블리로 떼어 낸다
     sealed class Modules
     {
         public sealed class Module
@@ -61,12 +20,20 @@ namespace Qaplay.Runner
             public Assembly assembly;
             /// <summary>읽지 못한 까닭. 읽었으면 null.</summary>
             public string problem;
+            /// <summary>러너와 함께 온 모듈인지(bundled.txt에 그 파일의 해시가 있다).</summary>
+            public bool bundled;
+            /// <summary>그 모듈의 자체 검사(qaplay.NAME.selftest.dll). 자체 검사를 할 때만 읽는다. 없으면 null.</summary>
+            public Assembly tests;
         }
 
-        // 모듈이 쓰는 라이브러리는 그 모듈의 폴더에서 찾는다(모듈마다 따로). 코어와 .NET은 하나만 둔다: 같은 타입이어야 확장 지점이 맞는다
+        /// <summary>함께 온 모듈들의 해시가 적힌 파일(모듈 폴더 안). 빌드가 적는다.</summary>
+        public const string BundledFile = "bundled.txt";
+        static readonly Version Contract = typeof(IModuleCommand).Assembly.GetName().Version;
+
+        // 모듈이 쓰는 라이브러리는 그 모듈의 폴더에서 찾는다(모듈마다 따로). 코어, 약속, .NET은 하나만 둔다: 같은 타입이어야 확장 지점이 맞는다
         sealed class ModuleContext : AssemblyLoadContext
         {
-            static readonly string Core = typeof(Modules).Assembly.GetName().Name;
+            static readonly string Core = typeof(Modules).Assembly.GetName().Name, Shared = typeof(IModuleCommand).Assembly.GetName().Name;
             readonly AssemblyDependencyResolver m_Resolver;
 
             public ModuleContext(string file) : base(Path.GetFileNameWithoutExtension(file))
@@ -76,7 +43,7 @@ namespace Qaplay.Runner
 
             protected override Assembly Load(AssemblyName name)
             {
-                if (name.Name == Core) return null;
+                if (name.Name == Core || name.Name == Shared) return null;
                 string path = m_Resolver.ResolveAssemblyToPath(name);
                 return path == null ? null : LoadFromAssemblyPath(path);
             }
@@ -104,11 +71,19 @@ namespace Qaplay.Runner
             Folder = folder;
         }
 
-        /// <summary>폴더의 모듈들을 읽는다. 읽지 못한 모듈은 까닭(problem)과 함께 남고 나머지는 쓴다.</summary>
-        public static Modules Load(string folder = null)
+        /// <summary>
+        /// 폴더의 모듈들을 읽는다. 읽지 못한 모듈(약속의 버전이 다른 것도)은 까닭(problem)과 함께 남고 나머지는 쓴다.
+        /// selfTests면 모듈마다의 자체 검사도 같이 읽는다(qaplay selftest).
+        /// </summary>
+        public static Modules Load(string folder = null, bool selfTests = false)
         {
             var modules = new Modules(folder ?? DefaultFolder);
             if (!Directory.Exists(modules.Folder)) return modules;
+            var bundled = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            string list = Path.Combine(modules.Folder, BundledFile);
+            if (File.Exists(list))
+                foreach (string line in File.ReadAllLines(list))
+                    if (line.Trim().Length > 0) bundled.Add(line.Trim());
             var folders = new List<string>(Directory.GetDirectories(modules.Folder));
             folders.Sort(StringComparer.Ordinal);
             foreach (string place in folders)
@@ -121,9 +96,21 @@ namespace Qaplay.Runner
                     module.problem = "no " + Path.GetFileName(module.file) + " in " + place;
                     continue;
                 }
+                module.bundled = bundled.Contains(Hash(module.file) + " " + Path.GetFileName(module.file));
                 try
                 {
-                    module.assembly = new ModuleContext(module.file).LoadFromAssemblyPath(module.file);
+                    var context = new ModuleContext(module.file);
+                    module.assembly = context.LoadFromAssemblyPath(module.file);
+                    AssemblyName made = Array.Find(module.assembly.GetReferencedAssemblies(), one => one.Name == typeof(IModuleCommand).Assembly.GetName().Name);
+                    // 0.x 동안은 약속이 바뀔 수 있다: 앞의 두 자리가 같아야 읽는다
+                    if (made != null && (made.Version.Major != Contract.Major || made.Version.Minor != Contract.Minor))
+                    {
+                        module.problem = "made for the module contract " + made.Version.ToString(2) + ", and this runner has " + Contract.ToString(2) + ": get the module for this runner";
+                        module.assembly = null;
+                        continue;
+                    }
+                    string tests = Path.Combine(place, "qaplay." + name + ".selftest.dll");
+                    if (selfTests && File.Exists(tests)) module.tests = context.LoadFromAssemblyPath(tests);
                 }
                 catch (Exception e) when (e is BadImageFormatException || e is FileLoadException || e is IOException)
                 {
@@ -132,6 +119,27 @@ namespace Qaplay.Runner
             }
             return modules;
         }
+
+        static string Hash(string file)
+        {
+            using (FileStream stream = File.OpenRead(file))
+                return Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(stream));
+        }
+
+        /// <summary>읽은 모듈들의 자체 검사.</summary>
+        public List<IModuleSelfTest> SelfTests()
+        {
+            var made = new List<IModuleSelfTest>();
+            foreach (Module module in m_All)
+                if (module.tests != null)
+                    foreach (Type type in module.tests.GetTypes())
+                        if (typeof(IModuleSelfTest).IsAssignableFrom(type) && !type.IsAbstract && !type.IsInterface)
+                            made.Add((IModuleSelfTest)Activator.CreateInstance(type));
+            return made;
+        }
+
+        /// <summary>그 형을 더한 모듈. 코어의 것이면 null.</summary>
+        public Module Of(Type type) => m_All.Find(module => module.assembly != null && module.assembly == type.Assembly);
 
         /// <summary>검사용: 이미 읽은 어셈블리를 모듈 하나로 더한다.</summary>
         internal void Add(string name, Assembly assembly) => m_All.Add(new Module { name = name, folder = "", file = assembly.Location, assembly = assembly });
@@ -200,8 +208,12 @@ namespace Qaplay.Runner
                 foreach (IConnectFlow flow in flows)
                     if (flow.GetType().Assembly == module.assembly) provides.Add("connect " + flow.Type);
                 broken |= module.problem != null;
-                Console.WriteLine(module.name + ": " + (module.problem ?? string.Join(", ", provides)));
-                list.Add(new Dictionary<string, object> { ["name"] = module.name, ["file"] = module.file, ["provides"] = provides, ["problem"] = module.problem });
+                Console.WriteLine(module.name + ": " + (module.problem ?? string.Join(", ", provides))
+                                  + (module.problem == null && !module.bundled ? "  (from outside: it did not come with this runner, and it runs with the runner's rights)" : ""));
+                list.Add(new Dictionary<string, object>
+                {
+                    ["name"] = module.name, ["file"] = module.file, ["provides"] = provides, ["problem"] = module.problem, ["bundled"] = module.bundled,
+                });
             }
             Console.WriteLine(modules.All.Count == 0
                 ? "no modules in " + modules.Folder + " (the core alone: CSV sheets)"
@@ -209,7 +221,7 @@ namespace Qaplay.Runner
             Console.WriteLine("sheet types: " + string.Join(", ", types));
             List<string> issueTypes = trackers.ConvertAll(tracker => tracker.Type);
             Console.WriteLine("issue trackers: " + (issueTypes.Count == 0 ? "(none: bugs are kept on this PC only)" : string.Join(", ", issueTypes)));
-            if (args.Json) Program.PrintJson(new Dictionary<string, object> { ["folder"] = modules.Folder, ["modules"] = list, ["sheets"] = types, ["issues"] = issueTypes, ["connect"] = ConnectCommand.Flows(flows) });
+            if (args.Json) Program.PrintJson(new Dictionary<string, object> { ["folder"] = modules.Folder, ["modules"] = list, ["sheets"] = types, ["issues"] = issueTypes, ["connect"] = ConnectCommand.Flows(flows, modules) });
             return broken ? 1 : 0;
         }
     }

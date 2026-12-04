@@ -211,7 +211,7 @@ public class RunnerTests
         // --json을 받지 않는 명령. 받는 명령(devices)으로 해 보면 adb를 부른다
         yield return RunQaplay("serve", "--json");
         Assert.AreEqual(2, m_ExitCode, m_Output);
-        StringAssert.Contains("--json is supported by run, check, dump, values, tc, reports, layout, exceptions, mocks, memory, frames, device, devices, settings, modules, bugs, token and explore", m_Output);
+        StringAssert.Contains("--json is supported by run, check, dump, values, tc, reports, layout, exceptions, mocks, memory, frames, device, devices, settings, modules, bugs, token, explore and connect", m_Output);
     }
 
     // 지금 쓰는 메모리를 보고(qaplay memory), 그 숫자로 예산을 적은 규칙을 돌린다

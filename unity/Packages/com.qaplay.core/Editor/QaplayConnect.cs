@@ -103,7 +103,12 @@ namespace Qaplay.Editor
                 var step = (Dictionary<string, object>)entry;
                 Title((string)step["title"]);
                 string text = step.GetValueOrDefault("text") as string, link = step.GetValueOrDefault("link") as string;
-                if (link != null) Step(text ?? "", step.GetValueOrDefault("linkLabel") as string ?? link, link);
+                if (link != null)
+                {
+                    Step(text ?? "", step.GetValueOrDefault("linkLabel") as string ?? link, link);
+                    // 모듈이 낸 링크는 어디로 가는지 그대로 보인다
+                    EditorGUILayout.SelectableLabel(link, EditorStyles.miniLabel, GUILayout.Height(16));
+                }
                 else if (text != null) EditorGUILayout.LabelField(text, EditorStyles.wordWrappedLabel);
                 foreach (object one in step.GetValueOrDefault("fields") as List<object> ?? new List<object>())
                     if (DrawField((Dictionary<string, object>)one)) pressed = "";

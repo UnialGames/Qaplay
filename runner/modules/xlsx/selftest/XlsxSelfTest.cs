@@ -51,7 +51,7 @@ namespace Qaplay.Runner
                 File.WriteAllText(settings,
                     "{\"rules\":[\"rules\"],\"sheet\":{\"type\":\"xlsx\",\"file\":\"qa.xlsx\",\"tc\":\"TC 목록\",\"summary\":\"요약\"," +
                     "\"columns\":{\"tc\":\"번호\",\"content\":\"내용\",\"expected\":\"기대 결과\",\"result\":\"결과\"},\"labels\":{\"passed\":\"통과\"}}}");
-                SheetConfig config = SheetConfig.Load(settings, Providers);
+                SheetConfig config = SheetSettings.Load(settings, Providers);
 
                 Check(Providers.Sheet(config).List().Count == 2, "test cases are read from the tab");
                 Check(Providers.Sheet(config).List()[1].cells["기대 결과"].Equals("골드가 100 는다"),"a formula is read as its value");
@@ -91,7 +91,7 @@ namespace Qaplay.Runner
                     "a refused write leaves the workbook as it was and no temporary file");
 
                 File.WriteAllText(settings, "{\"sheet\":{\"type\":\"xlsx\",\"tc\":\"TC 목록\"}}");
-                try { SheetConfig.Load(settings, Providers); Check(false, "an xlsx sheet without a file is refused"); }
+                try { SheetSettings.Load(settings, Providers); Check(false, "an xlsx sheet without a file is refused"); }
                 catch (UsageException) { }
             }
             finally
@@ -117,7 +117,7 @@ namespace Qaplay.Runner
                 // ---- Excel: 없는 파일을 가리키면 만들어 준다 ----
                 Check(SheetSetup.Run(new Args(new[] { "tc", "init", "--settings", "excel.json", "--type", "xlsx", "--file", "qa/cases.xlsx", "--lang", "ko", "--rules", "rules" }),
                     providers, question => null, said.Add) == 0, "an Excel sheet is set up with options only");
-                SheetConfig excel = SheetConfig.Load("excel.json", providers);
+                SheetConfig excel = SheetSettings.Load("excel.json", providers);
                 Check(excel.Type == "xlsx" && excel.Value("file") == "qa/cases.xlsx" && excel.Tc == "TC" && excel.Summary == "요약" && excel.Rules[0] == "rules"
                       && excel.Column("tc") == "TC 번호", "the settings keep paths relative to the settings file");
                 List<SheetTable> made = XlsxSheet.Tables(Path.Combine(folder, "qa", "cases.xlsx"));

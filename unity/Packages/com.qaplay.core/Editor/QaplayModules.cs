@@ -28,6 +28,25 @@ namespace Qaplay.Editor
         public static List<string> Names(string field) =>
             Read() is { } json && json.TryGetValue(field, out object value) && value is List<object> names ? names.ConvertAll(name => name as string) : null;
 
+        /// <summary>그 이름의 모듈이 러너와 함께 온 것이 아닌지(밖에서 온 모듈). 모르면 false.</summary>
+        public static bool FromOutside(string name)
+        {
+            if (name == null || !(Read() is { } json && json.TryGetValue("modules", out object value) && value is List<object> modules)) return false;
+            foreach (object entry in modules)
+                if (entry is Dictionary<string, object> module && name.Equals(module.GetValueOrDefault("name")))
+                    return false.Equals(module.GetValueOrDefault("bundled"));
+            return false;
+        }
+
+        /// <summary>밖에서 온 모듈일 때 보이는 경고.</summary>
+        public static void WarnIfOutside(string name)
+        {
+            if (FromOutside(name))
+                UnityEditor.EditorGUILayout.HelpBox(QaplayUi.L("This comes from a module that did not come with the runner (modules/" + name + "). A module runs with the runner's rights and can read the logins and keys on this PC. Use it only if you know where it came from.",
+                    "이것은 러너와 함께 오지 않은 모듈(modules/" + name + ")에서 옵니다. 모듈은 러너의 권한으로 돌아 이 PC의 로그인과 키를 읽을 수 있습니다. 어디서 왔는지 아는 것만 쓰세요."),
+                    UnityEditor.MessageType.Warning);
+        }
+
         /// <summary>그 이름의 모듈이 러너에 있는데 읽지 못했으면 그 까닭. 아니면 null.</summary>
         public static string Problem(string name)
         {

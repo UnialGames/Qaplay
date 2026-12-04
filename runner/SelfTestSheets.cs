@@ -87,7 +87,7 @@ namespace Qaplay.Runner
                 File.WriteAllText("cases.csv", "ID,Area,Description,Expected result\r\nTC-1,Shop,Press buy,Gold goes down by 100\r\n");
                 Check(SheetSetup.Run(new Args(new[] { "tc", "init", "--settings", "csv.json", "--file", "cases.csv", "--rules", "rules" }),
                     providers, question => null, said.Add) == 0, "a CSV sheet is set up; the kind is taken from the file name");
-                SheetConfig csv = SheetConfig.Load("csv.json", providers);
+                SheetConfig csv = SheetSettings.Load("csv.json", providers);
                 Check(csv.Type == "csv" && csv.Tc == "cases.csv" && csv.Summary == "summary.csv" && csv.Column("tc") == "ID" && csv.Column("content") == "Description"
                       && csv.Column("expected") == "Expected result" && csv.Label("passed") == "passed", "the columns of an existing CSV are found; English stays English");
                 providers.Sheet(csv).Record(new List<Outcome> { ran }, "1.2", "PC");
@@ -106,7 +106,7 @@ namespace Qaplay.Runner
                 }
                 Check(SheetSetup.Run(new Args(new[] { "tc", "init", "--settings", "asked.json" }), providers, Answer, said.Add) == 0, "init by answering: kind, then where");
                 Check(said.Contains("  1. CSV file") && !said.Exists(line => line.StartsWith("  2.")), "the kinds to choose from are the ones registered");
-                Check(File.ReadAllText(Path.Combine("new", "tc.csv")).Contains("TC,Steps,Expected,Rule,Result") && SheetConfig.Load("asked.json", providers).Summary == "new/summary.csv",
+                Check(File.ReadAllText(Path.Combine("new", "tc.csv")).Contains("TC,Steps,Expected,Rule,Result") && SheetSettings.Load("asked.json", providers).Summary == "new/summary.csv",
                     "a new CSV gets its column names; the summary goes next to it");
 
                 // ---- 종류를 하나 더 끼운다: 러너의 나머지 코드는 고치지 않는다 ----
@@ -115,11 +115,11 @@ namespace Qaplay.Runner
                 var extended = new SheetProviders(new CsvProvider(), memory);
                 Check(SheetSetup.Run(new Args(new[] { "tc", "init", "--settings", "memory.json", "--type", "memory", "--rules", "rules" }), extended, question => null, said.Add) == 0,
                     "a kind that was plugged in is set up like the built-in ones");
-                SheetConfig custom = SheetConfig.Load("memory.json", extended);
+                SheetConfig custom = SheetSettings.Load("memory.json", extended);
                 extended.Sheet(custom).Record(new List<Outcome> { ran }, "1.2", "PC");
                 Check(custom.Type == "memory" && custom.Summary == "cases-summary" && File.ReadAllText("memory.json").Contains("kept in memory")
                       && memory.tables["cases"][1][4] == "passed" && memory.tables["cases-summary"].Count == 2, "results go through the plugged-in kind");
-                try { SheetConfig.Load("memory.json", providers); Check(false, "settings of a kind that is not registered are refused"); }
+                try { SheetSettings.Load("memory.json", providers); Check(false, "settings of a kind that is not registered are refused"); }
                 catch (UsageException e) { Check(e.Message.Contains("type must be csv"), "and the refusal says which kinds there are"); }
             }
             finally

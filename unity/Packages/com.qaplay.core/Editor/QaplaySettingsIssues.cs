@@ -12,8 +12,8 @@ namespace Qaplay.Editor
     /// </summary>
     sealed class IssueSetupView
     {
-        // 러너의 모듈이 더하는 도구들(종류와 이름). 러너가 모르면 비어 있다
-        List<(string type, string name)> m_Kinds = new List<(string, string)>();
+        // 러너의 모듈이 더하는 도구들(종류, 이름, 그것을 더한 모듈). 러너가 모르면 비어 있다
+        List<(string type, string name, string module)> m_Kinds = new List<(string, string, string)>();
         readonly Dictionary<string, ConnectView> m_Views = new Dictionary<string, ConnectView>();
         int m_Kind; // 0: 사용하지 않음, 1부터 m_Kinds
         // 이어진 상태에서 "다른 곳으로 바꾸기"를 눌렀다
@@ -26,11 +26,11 @@ namespace Qaplay.Editor
         {
             m_Problem = m_Done = null;
             m_Views.Clear();
-            m_Kinds = new List<(string, string)>();
+            m_Kinds = new List<(string, string, string)>();
             if (QaplayModules.Read()?.GetValueOrDefault("connect") is List<object> flows)
                 foreach (object entry in flows)
                     if (entry is Dictionary<string, object> flow && "issues".Equals(flow.GetValueOrDefault("group")))
-                        m_Kinds.Add(((string)flow["type"], (string)flow["name"]));
+                        m_Kinds.Add(((string)flow["type"], (string)flow["name"], flow.GetValueOrDefault("module") as string));
             string type = Issues(settings)?.GetValueOrDefault("type") as string;
             m_Kind = type == null ? 0 : m_Kinds.FindIndex(kind => kind.type == type) + 1;
             // 이어진 도구는 한 줄 설명과 주소를 모듈에게 받아 둔다
@@ -53,6 +53,7 @@ namespace Qaplay.Editor
                                             "qaplay run이 버그를 등록할 때, bugs pull과 verify 뒤에, 그리고 \"지금 보내기\"로 올라갑니다. 상태는 거기서 돌아옵니다. 버그 리포트는 이 PC에도 남습니다."),
                     MessageType.Info);
                 if (url != null) EditorGUILayout.SelectableLabel(url, EditorStyles.miniLabel, GUILayout.Height(16));
+                QaplayModules.WarnIfOutside(m_Kinds.Find(kind => kind.type == connectedType).module);
                 using (new EditorGUILayout.HorizontalScope())
                 {
                     if (GUILayout.Button(L("Send now", "지금 보내기"), GUILayout.Height(24)))
@@ -105,7 +106,7 @@ namespace Qaplay.Editor
                 return;
             }
             var labels = new List<string> { L("Not used", "사용하지 않음") };
-            foreach ((string type, string name) kind in m_Kinds) labels.Add(kind.name);
+            foreach ((string type, string name, string module) kind in m_Kinds) labels.Add(kind.name);
             int picked = GUILayout.Toolbar(m_Kind, labels.ToArray(), GUILayout.Height(24));
             if (picked != m_Kind)
             {
@@ -115,6 +116,7 @@ namespace Qaplay.Editor
             }
             if (m_Kind == 0) return;
             ConnectView view = View(m_Kinds[m_Kind - 1].type);
+            QaplayModules.WarnIfOutside(m_Kinds[m_Kind - 1].module);
             view.Draw(SettingsFile);
             Messages(view.Problem, view.Done);
             // 모듈이 연결을 적었으면(설정 파일이 바뀌어 다시 읽힌다) 바꾸는 중이 끝난다

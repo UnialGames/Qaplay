@@ -11,7 +11,7 @@ namespace Qaplay.Runner
     /// 러너는 실행한 폴더의 것을 읽는다(--settings FILE로 다른 것을 고른다). 값을 정하는 순서는 명령줄, 이 파일, 기본값이다.
     /// 안의 경로는 이 파일이 있는 폴더 기준이다.
     /// </summary>
-    sealed class ProjectSettings
+    sealed class ProjectSettings : SettingsFile
     {
         public const string DefaultFile = "qaplay.json";
 
@@ -39,20 +39,10 @@ namespace Qaplay.Runner
             ["reports"] = "reports", ["bugs"] = "bugs", ["artifacts"] = "artifacts", ["exceptions"] = "exceptions",
         };
 
-        /// <summary>이 설정의 파일. 아직 없을 수 있다(그때 Save가 만든다).</summary>
-        public readonly string File;
-        public readonly string Folder;
-        /// <summary>파일의 내용 전부. 이 러너가 모르는 일이 없도록 읽을 때 모든 키를 확인한다.</summary>
-        readonly Dictionary<string, object> m_Json;
-
-        ProjectSettings(string file, Dictionary<string, object> json)
+        // 파일의 내용 전부(m_Json). 이 러너가 모르는 일이 없도록 읽을 때 모든 키를 확인한다
+        ProjectSettings(string file, Dictionary<string, object> json) : base(file, json)
         {
-            File = Path.GetFullPath(file);
-            Folder = Path.GetDirectoryName(File);
-            m_Json = json;
         }
-
-        public bool Exists => System.IO.File.Exists(File);
 
         /// <summary>--settings로 준 파일, 없으면 실행한 폴더의 qaplay.json. 파일이 없으면 빈 설정이다.</summary>
         public static ProjectSettings Load(Args args) => Load(args.Get("settings", DefaultFile));
@@ -226,13 +216,8 @@ namespace Qaplay.Runner
         /// <summary>자동 탐색의 설정(Explore가 읽는다). 적지 않았으면 null.</summary>
         public Dictionary<string, object> Explore => m_Json.GetValueOrDefault("explore") as Dictionary<string, object>;
 
-        /// <summary>버그를 올리는 이슈 관리 도구(IssueSync가 읽는다). 잇지 않았으면 null.</summary>
-        public Dictionary<string, object> Issues => m_Json.GetValueOrDefault("issues") as Dictionary<string, object>;
-
         /// <summary>시트 설정. 이어진 시트가 없으면 null.</summary>
         public Dictionary<string, object> Sheet => m_Json.GetValueOrDefault("sheet") as Dictionary<string, object>;
-
-        public string PathOf(string relative) => Path.GetFullPath(Path.Combine(Folder, relative));
 
         /// <summary>
         /// 이 설정을 명령의 값으로 넣는다. 명령줄에 준 값이 먼저이고, 그다음이 이 파일이다.
@@ -287,17 +272,11 @@ namespace Qaplay.Runner
             }
         }
 
-        /// <summary>한 부분을 바꿔 둔다. Save를 불러야 파일에 들어간다. 다른 부분은 그대로다.</summary>
-        public void Set(string key, object value)
+        /// <summary>한 부분을 바꿔 둔다. Save를 불러야 파일에 들어간다. 이 러너가 아는 부분만 받는다.</summary>
+        public override void Set(string key, object value)
         {
             if (Array.IndexOf(TopKeys, key) < 0) throw new ArgumentException("unknown settings key: " + key);
-            m_Json[key] = value;
-        }
-
-        public void Save()
-        {
-            Directory.CreateDirectory(Folder);
-            System.IO.File.WriteAllText(File, Qaplay.Json.Write(m_Json, true), new UTF8Encoding(false));
+            base.Set(key, value);
         }
 
         // ---- qaplay settings: 지금 쓰이는 값과 그 값이 어디서 왔는지, 그리고 문제 ----

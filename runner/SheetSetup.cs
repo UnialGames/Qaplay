@@ -168,7 +168,7 @@ namespace Qaplay.Runner
                 config["labels"] = KoreanLabels;
             }
             config["columns"] = columns;
-            SheetConfig parsed = SheetConfig.Parse(config, folder, rules, providers);
+            SheetConfig parsed = SheetSettings.Parse(config, folder, rules, providers);
 
             // 빈 표면 칸 이름을 적는다. 어떤 종류든 같은 길로 쓴다(파일이 없으면 이때 생긴다)
             if (empty)

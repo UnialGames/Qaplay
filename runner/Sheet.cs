@@ -7,42 +7,10 @@ using System.Text;
 
 namespace Qaplay.Runner
 {
-    /// <summary>
-    /// 시트 설정: 프로젝트 설정 파일(qaplay.json)의 sheet 부분. 어디에 있는 어떤 시트인지, 칸 이름과 적을 말을 팀의 양식에 맞춰 정한다.
-    /// 경로는 설정 파일이 있는 폴더 기준이다. 규칙 폴더는 프로젝트 설정의 것(rules)을 함께 쓴다.
-    /// </summary>
-    sealed class SheetConfig
+
+    /// <summary>프로젝트 설정의 sheet 부분을 읽고, 그 종류(전략)에게 맞는지 묻는다.</summary>
+    static class SheetSettings
     {
-        /// <summary>
-        /// Type은 시트의 종류(csv, 모듈이 더하는 xlsx와 google). Tc와 Summary는 TC 표와 요약 표: csv에서는 파일이고, 다른 종류에서는 그 안의 탭 이름이다.
-        /// </summary>
-        public string Folder, Type, Tc, Summary;
-        /// <summary>설정의 sheet 부분 그대로. 종류마다의 값(xlsx의 file, google의 spreadsheet와 credentials)은 그 종류가 Value로 읽는다.</summary>
-        public Dictionary<string, object> Values = new Dictionary<string, object>();
-        public readonly List<string> Rules = new List<string>();
-
-        /// <summary>종류마다의 값 하나. 없으면 null. 글자가 아니면 InvalidCastException(설정을 읽는 곳이 알린다).</summary>
-        public string Value(string key) => Values.TryGetValue(key, out object value) ? (string)value : null;
-
-        // 칸 이름. 설정의 columns로 바꾼다. 앞의 아홉은 TC 표, 뒤의 여덟은 요약 표다
-        readonly Dictionary<string, string> m_Columns = new Dictionary<string, string>
-        {
-            ["tc"] = "TC", ["content"] = "Steps", ["expected"] = "Expected",
-            ["rule"] = "Rule", ["result"] = "Result", ["run"] = "Last run", ["bugs"] = "Bugs", ["report"] = "Report", ["basis"] = "Rule basis",
-            ["build"] = "Build", ["time"] = "Time", ["device"] = "Device",
-            ["total"] = "Total", ["passed"] = "Passed", ["failed"] = "Failed", ["flaky"] = "Flaky", ["rate"] = "Pass rate",
-        };
-
-        // 칸에 적는 말. 설정의 labels로 바꾼다
-        readonly Dictionary<string, string> m_Labels = new Dictionary<string, string>
-        {
-            ["passed"] = "passed", ["failed"] = "failed", ["flaky"] = "flaky", ["notRun"] = "not run",
-            ["ruleOk"] = "ok", ["ruleMissing"] = "missing", ["ruleOutdated"] = "outdated",
-        };
-
-        public string Column(string key) => m_Columns[key];
-        public string Label(string key) => m_Labels[key];
-
         /// <summary>프로젝트 설정에 이어진 시트. 없으면 null(시트를 쓰지 않는다).</summary>
         public static SheetConfig From(ProjectSettings settings, SheetProviders providers)
         {
@@ -61,53 +29,13 @@ namespace Qaplay.Runner
         public static SheetConfig Load(string settingsFile, SheetProviders providers) =>
             From(ProjectSettings.Load(settingsFile), providers) ?? throw new UsageException("no sheet is connected in " + Path.GetFullPath(settingsFile));
 
-        /// <summary>
-        /// 시트 설정을 읽는다. folder는 설정 안의 경로가 기준으로 삼는 폴더이고, rules는 규칙 폴더들(그 폴더 기준)이다.
-        /// 그 종류에 맞는 설정인지는 종류(전략)가 본다. 틀렸으면 FormatException.
-        /// </summary>
+        /// <summary>시트 설정을 읽고(SheetConfig.Read) 그 종류에 맞는지 본다. 틀렸으면 FormatException.</summary>
         public static SheetConfig Parse(Dictionary<string, object> json, string folder, IEnumerable<string> rules, SheetProviders providers)
         {
-            var config = new SheetConfig
-            {
-                Folder = folder,
-                Type = json.TryGetValue("type", out object type) ? (string)type : "csv",
-                Tc = json.TryGetValue("tc", out object tc) ? (string)tc : null,
-                Summary = json.TryGetValue("summary", out object summary) ? (string)summary : null,
-                Values = json,
-            };
-            if (json.ContainsKey("rules")) throw new FormatException("\"rules\" belongs at the top of the settings, not in \"sheet\"");
-            config.Rules.AddRange(rules);
-            Override(config.m_Columns, json, "columns");
-            Override(config.m_Labels, json, "labels");
+            SheetConfig config = SheetConfig.Read(json, folder, rules);
             providers.Get(config.Type).Check(config);
             return config;
         }
-
-        static void Override(Dictionary<string, string> target, Dictionary<string, object> json, string field)
-        {
-            if (!json.TryGetValue(field, out object value)) return;
-            foreach (KeyValuePair<string, object> pair in (Dictionary<string, object>)value)
-            {
-                // 모르는 이름을 조용히 넘기면 오타 난 설정이 적용되지 않은 채로 돈다
-                if (!target.ContainsKey(pair.Key)) throw new FormatException("unknown name in " + field + ": " + pair.Key);
-                target[pair.Key] = (string)pair.Value;
-            }
-        }
-
-        public string PathOf(string relative) => Path.GetFullPath(Path.Combine(Folder, relative));
-    }
-
-    /// <summary>
-    /// 표를 읽고 쓰는 곳. 표는 줄의 목록이고 줄은 칸(글자)의 목록이다. 첫 줄이 칸 이름이다.
-    /// 어떤 종류의 시트인지는 그 종류(ISheetProvider)가 알고, 여기를 쓰는 쪽은 모른다.
-    /// </summary>
-    abstract class SheetStore
-    {
-        /// <summary>which: "tc" 또는 "summary". 아직 없는 표는 빈 목록.</summary>
-        public abstract List<List<string>> Read(string which);
-        public abstract void Write(string which, List<List<string>> rows);
-        /// <summary>사람에게 보여 줄 그 표의 위치.</summary>
-        public abstract string Where(string which);
     }
 
     /// <summary>CSV 파일 둘: TC 표 하나, 요약 표 하나.</summary>
@@ -430,7 +358,7 @@ namespace Qaplay.Runner
                 foreach (IModuleCommand c in added) Console.Error.WriteLine(c.Usage);
                 return 2;
             }
-            SheetConfig config = SheetConfig.From(settings, providers)
+            SheetConfig config = SheetSettings.From(settings, providers)
                                  ?? throw new UsageException("no sheet is connected in " + settings.File
                                                              + ": connect one in Unity (Project Settings > qaplay) or run qaplay tc init");
             TcSheet sheet = providers.Sheet(config);

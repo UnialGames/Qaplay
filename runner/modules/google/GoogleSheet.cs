@@ -529,7 +529,7 @@ namespace Qaplay.Runner
         public string Usage => "  qaplay tc key [--credentials FILE]   Google Sheets: show whose key this PC uses; with a file, make that the key of this PC";
         public string[] Options => new[] { "credentials" };
 
-        public int Run(Args args, ProjectSettings settings)
+        public int Run(Args args, SettingsFile settings)
         {
             string given = args.Get("credentials", null);
             GoogleKey key = given != null ? GoogleProvider.Install(given) : GoogleProvider.Installed();
@@ -537,7 +537,7 @@ namespace Qaplay.Runner
                 ? "no Google key on this PC yet (it would be kept at " + GoogleKey.DefaultFile + ")"
                 : "Google key: " + key.Email + " (" + key.File + ")");
             if (args.Json)
-                Program.PrintJson(new Dictionary<string, object> { ["email"] = key?.Email, ["file"] = key?.File ?? GoogleKey.DefaultFile });
+                JsonOut.Print(new Dictionary<string, object> { ["email"] = key?.Email, ["file"] = key?.File ?? GoogleKey.DefaultFile });
             return 0;
         }
     }

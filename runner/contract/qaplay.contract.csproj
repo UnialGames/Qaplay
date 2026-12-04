@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    모듈의 약속: 모듈(modules/NAME, 저장소 밖에서 만든 것도)이 참조하는 것은 이것뿐이다. 러너(qaplay)도 이것을 참조한다.
+    0.x 동안은 약속이 바뀔 수 있다. 러너는 약속의 버전(앞의 두 자리)이 다른 모듈을 읽지 않고 까닭을 알린다
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <AssemblyName>qaplay.contract</AssemblyName>
+    <RootNamespace>Qaplay.Runner</RootNamespace>
+    <Version>0.1.0</Version>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="..\..\unity\Packages\com.qaplay.core\Runtime\Json.cs" Link="Shared\Json.cs" />
+  </ItemGroup>
+
+</Project>

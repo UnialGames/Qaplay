@@ -35,7 +35,7 @@ namespace Qaplay.Runner
 
         public string[] Options => new[] { "site", "email", "project", "issue-type" };
 
-        public int Run(Args args, ProjectSettings settings)
+        public int Run(Args args, SettingsFile settings)
         {
             string action = args.Paths.Count > 1 ? args.Paths[1] : "";
             var tracker = new JiraTracker(m_Handler);
@@ -49,7 +49,7 @@ namespace Qaplay.Runner
             }
         }
 
-        static int Status(Args args, ProjectSettings settings)
+        static int Status(Args args, SettingsFile settings)
         {
             Dictionary<string, object> issues = settings.Issues;
             string site = issues != null && "jira".Equals(issues.GetValueOrDefault("type")) ? issues.GetValueOrDefault("site") as string : args.Get("site", null);
@@ -62,7 +62,7 @@ namespace Qaplay.Runner
             Console.WriteLine(site == null ? "" : login == null ? "this PC is not logged in to " + site
                 : "this PC logs in to " + site + " as " + login.Email + (login.FromEnvironment ? " (QAPLAY_JIRA_EMAIL and QAPLAY_JIRA_TOKEN)" : ""));
             if (args.Json)
-                Program.PrintJson(new Dictionary<string, object>
+                JsonOut.Print(new Dictionary<string, object>
                 {
                     ["connected"] = connected, ["site"] = site, ["project"] = connected ? issues.GetValueOrDefault("project") : null,
                     ["issueType"] = connected ? issues.GetValueOrDefault("issueType") ?? "Bug" : null,
@@ -93,7 +93,7 @@ namespace Qaplay.Runner
         static int Failed(Args args, JiraException e)
         {
             Console.WriteLine(e.Message);
-            if (args.Json) Program.PrintJson(new Dictionary<string, object> { ["ok"] = false, ["status"] = e.Status, ["message"] = e.Message, ["hint"] = e.Hint });
+            if (args.Json) JsonOut.Print(new Dictionary<string, object> { ["ok"] = false, ["status"] = e.Status, ["message"] = e.Message, ["hint"] = e.Hint });
             return 1;
         }
 
@@ -107,7 +107,7 @@ namespace Qaplay.Runner
             {
                 string name = LogIn(tracker, site, email, token);
                 Console.WriteLine("logged in to " + site + " as " + name + " (" + email + "); kept on this PC in " + JiraLogin.DefaultFile);
-                if (args.Json) Program.PrintJson(new Dictionary<string, object> { ["ok"] = true, ["site"] = site, ["name"] = name, ["email"] = email });
+                if (args.Json) JsonOut.Print(new Dictionary<string, object> { ["ok"] = true, ["site"] = site, ["name"] = name, ["email"] = email });
                 return 0;
             }
             catch (JiraException e)
@@ -165,7 +165,7 @@ namespace Qaplay.Runner
                     Console.WriteLine(key + "  " + name + "  (" + string.Join(", ", types) + ")");
                 }
                 if (projects.Count == 0) Console.WriteLine("this account sees no project on " + site);
-                if (args.Json) Program.PrintJson(new Dictionary<string, object> { ["ok"] = true, ["site"] = site, ["projects"] = projects });
+                if (args.Json) JsonOut.Print(new Dictionary<string, object> { ["ok"] = true, ["site"] = site, ["projects"] = projects });
                 return 0;
             }
             catch (JiraException e)
@@ -174,7 +174,7 @@ namespace Qaplay.Runner
             }
         }
 
-        static int Connect(Args args, JiraTracker tracker, ProjectSettings settings)
+        static int Connect(Args args, JiraTracker tracker, SettingsFile settings)
         {
             JiraApi api = Api(args, tracker, out string site);
             string key = args.Get("project", null)?.Trim() ?? throw new UsageException("give --project: the key of the Jira project (QA)");
@@ -190,7 +190,7 @@ namespace Qaplay.Runner
                 settings.Set("issues", new Dictionary<string, object> { ["type"] = "jira", ["site"] = site, ["project"] = (string)project["key"], ["issueType"] = type });
                 settings.Save();
                 Console.WriteLine("bugs go to " + site + " project " + project["key"] + " as " + type + " (written in " + settings.File + ")");
-                if (args.Json) Program.PrintJson(new Dictionary<string, object> { ["ok"] = true, ["site"] = site, ["project"] = project["key"], ["issueType"] = type });
+                if (args.Json) JsonOut.Print(new Dictionary<string, object> { ["ok"] = true, ["site"] = site, ["project"] = project["key"], ["issueType"] = type });
                 return 0;
             }
             catch (JiraException e)

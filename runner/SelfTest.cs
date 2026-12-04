@@ -40,14 +40,17 @@ namespace Qaplay.Runner
             CoreAlone();
             // 설치된 모듈(러너 옆 modules 폴더)의 검사
             var ran = new List<string>();
-            Modules modules = Modules.Load();
-            foreach (IModuleSelfTest test in modules.Create<IModuleSelfTest>())
+            Modules modules = Modules.Load(selfTests: true);
+            foreach (IModuleSelfTest test in modules.SelfTests())
             {
                 test.Run();
-                ran.Add(test.GetType().Assembly.GetName().Name);
+                ran.Add(test.GetType().Assembly.GetName().Name.Replace(".selftest", ""));
             }
             foreach (Modules.Module module in modules.All)
+            {
                 Check(module.problem == null, "module " + module.name + " loads: " + module.problem);
+                Check(module.bundled, "module " + module.name + " is one that came with the runner (" + Modules.BundledFile + ")");
+            }
             Console.WriteLine("selftest ok (modules: " + (ran.Count == 0 ? "none" : string.Join(", ", ran)) + ")");
             return 0;
         }
@@ -126,7 +129,7 @@ namespace Qaplay.Runner
                 File.WriteAllText(settings,
                     "{\"rules\":[\"rules\"],\"sheet\":{\"tc\":\"tc.csv\",\"summary\":\"summary.csv\"," +
                     "\"columns\":{\"tc\":\"번호\",\"content\":\"내용\",\"expected\":\"기대 결과\",\"result\":\"결과\"},\"labels\":{\"passed\":\"통과\",\"failed\":\"실패\"}}}");
-                SheetConfig config = SheetConfig.Load(settings, Providers);
+                SheetConfig config = SheetSettings.Load(settings, Providers);
 
                 Outcome Ran(string tc, bool passed)
                 {
@@ -167,11 +170,11 @@ namespace Qaplay.Runner
                 Check(sheet.List().Find(t => t.id == "TC-1").ruleStatus == "ok", "accept clears it");
 
                 File.WriteAllText(settings, "{\"sheet\":{\"tc\":\"tc.csv\",\"columns\":{\"reslt\":\"결과\"}}}");
-                try { SheetConfig.Load(settings, Providers); Check(false, "a misspelled column name is refused"); }
+                try { SheetSettings.Load(settings, Providers); Check(false, "a misspelled column name is refused"); }
                 catch (UsageException) { }
                 // 규칙 폴더는 프로젝트 설정의 맨 위에 둔다. 시트 안에 두면 어디로 옮기라고 알린다
                 File.WriteAllText(settings, "{\"sheet\":{\"tc\":\"tc.csv\",\"rules\":[\"rules\"]}}");
-                try { SheetConfig.Load(settings, Providers); Check(false, "rules inside the sheet are refused"); }
+                try { SheetSettings.Load(settings, Providers); Check(false, "rules inside the sheet are refused"); }
                 catch (UsageException e) { Check(e.Message.Contains("belongs at the top of the settings"), "and the refusal says where they go"); }
             }
             finally
@@ -514,9 +517,13 @@ namespace Qaplay.Runner
         // 코어는 외부 라이브러리 없이 돈다: .NET 밖의 어셈블리를 참조하지 않고, 모듈이 없으면 CSV만 쓴다
         static void CoreAlone()
         {
+            // 코어는 .NET과 공개된 약속(qaplay.contract)만, 약속은 .NET만 참조한다
+            System.Reflection.Assembly contract = typeof(IModuleCommand).Assembly;
             foreach (System.Reflection.AssemblyName name in typeof(SelfTest).Assembly.GetReferencedAssemblies())
-                Check(name.Name.StartsWith("System", StringComparison.Ordinal) || name.Name == "Microsoft.Win32.Primitives" || name.Name == "netstandard",
-                    "the core references only .NET, not " + name.Name);
+                Check(name.Name.StartsWith("System", StringComparison.Ordinal) || name.Name == "Microsoft.Win32.Primitives" || name.Name == "netstandard" || name.Name == contract.GetName().Name,
+                    "the core references only .NET and the contract, not " + name.Name);
+            foreach (System.Reflection.AssemblyName name in contract.GetReferencedAssemblies())
+                Check(name.Name.StartsWith("System", StringComparison.Ordinal), "the contract references only .NET, not " + name.Name);
             Check(Providers.All.Count == 1 && Providers.All[0].Type == "csv", "without modules the core has the CSV sheet only");
 
             // 모듈의 옵션은 그 모듈이 내놓는다: 코어만으로는 모르는 옵션이다
@@ -839,6 +846,6 @@ namespace Qaplay.Runner
         public string Group => "tc";
         public string Name => "throws";
         public string Usage => "";
-        public int Run(Args args, ProjectSettings settings) => 0;
+        public int Run(Args args, SettingsFile settings) => 0;
     }
 }

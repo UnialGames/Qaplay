@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    qaplay 모듈의 예: qaplay bugs hello. 러너의 공개된 약속(qaplay.contract.dll)만 참조한다.
+    만들기: dotnet build -p:QaplayRunner=러너폴더   (qaplay 실행 파일과 qaplay.contract.dll이 있는 폴더)
+    끼우기: bin/Debug/qaplay.hello.dll을 러너폴더/modules/hello/에 둔다. 자세한 것은 docs/modules.md
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <AssemblyName>qaplay.hello</AssemblyName>
+    <RootNamespace>Hello</RootNamespace>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <EnableDynamicLoading>true</EnableDynamicLoading>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- 러너가 이미 읽어 둔 약속을 쓴다: 모듈 폴더에 사본을 두지 않는다(Private=false) -->
+    <Reference Include="qaplay.contract">
+      <HintPath>$(QaplayRunner)\qaplay.contract.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+  </ItemGroup>
+
+</Project>
