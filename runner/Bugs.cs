@@ -94,7 +94,7 @@ namespace Qaplay.Runner
                 ["description"] = "",
                 ["status"] = "open",
                 // 심각도는 실패 종류로 초안을 채운다. 우선순위는 사람이 정하도록 비워 둔다
-                ["severity"] = kind == "crash" || kind == "freeze" ? "critical" : kind == "exception" ? "major" : "",
+                ["severity"] = Failure.Of(kind)?.Severity ?? "",
                 ["priority"] = "",
                 ["kind"] = kind,
                 ["count"] = 1,
@@ -108,13 +108,39 @@ namespace Qaplay.Runner
 
         public static string Now() => DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture);
 
-        /// <summary>다시 연다. 고쳤다고 확인했거나 닫았던 버그가 다시 난 것이면 회귀로 표시한다.</summary>
+        // ---- 상태를 바꾸는 일은 아래 메서드들만 한다(사람이 bugs set으로 직접 고르는 것만 예외다) ----
+
+        public static bool IsOpen(Dictionary<string, object> bug) => "open".Equals(bug["status"]);
+
+        /// <summary>다시 났다: 다시 연다. 고쳤다고 확인했거나 닫았던 버그가 다시 난 것이면 회귀로 표시한다.</summary>
         public static void Reopen(Dictionary<string, object> bug)
         {
             if ("verified".Equals(bug["status"]) || "closed".Equals(bug["status"])) bug["regression"] = true;
             // 이슈 관리 도구에 올린 버그면 다음에 맞출 때 그쪽도 다시 연다
-            if (!"open".Equals(bug["status"]) && bug.ContainsKey("issue")) bug["reopenPending"] = true;
+            if (!IsOpen(bug) && bug.ContainsKey("issue")) bug["reopenPending"] = true;
             bug["status"] = "open";
+        }
+
+        /// <summary>회귀 규칙이 통과했다: 고쳐진 것을 확인했다.</summary>
+        public static void Verified(Dictionary<string, object> bug) => bug["status"] = "verified";
+
+        /// <summary>이슈 관리 도구에서 끝났다고 했다. 열려 있던 버그만 고쳤다고 표시한다. 바꿨으면 true.</summary>
+        public static bool ResolvedThere(Dictionary<string, object> bug)
+        {
+            if (!IsOpen(bug)) return false;
+            bug["status"] = "resolved";
+            return true;
+        }
+
+        /// <summary>
+        /// 이슈 관리 도구에서 사람이 다시 열었다. 고쳤다고 했거나 확인한 버그만 다시 연다(닫은 버그는 그대로 둔다). 바꿨으면 true.
+        /// 다시 난 것이 아니므로 회귀로 표시하지 않는다.
+        /// </summary>
+        public static bool ReopenedThere(Dictionary<string, object> bug)
+        {
+            if (!"resolved".Equals(bug["status"]) && !"verified".Equals(bug["status"])) return false;
+            bug["status"] = "open";
+            return true;
         }
 
         /// <summary>
@@ -124,7 +150,7 @@ namespace Qaplay.Runner
         public string RecordAuto(Outcome outcome, Dictionary<string, object> info)
         {
             string kind = outcome.failureCode;
-            if (outcome.passed || !(kind == "exception" || kind == "crash" || kind == "freeze")) return null;
+            if (outcome.passed || !Failure.IsBug(kind)) return null;
 
             string ruleName = Path.GetFileNameWithoutExtension(outcome.file);
             string fingerprint = Fingerprint(kind, ruleName, outcome.evidence);
@@ -132,10 +158,7 @@ namespace Qaplay.Runner
             string note;
             if (bug == null)
             {
-                string title = kind == "exception"
-                    ? outcome.evidence.Split('\n')[0].Trim()
-                    : (kind == "crash" ? "Crash" : "Freeze") + " while running " + ruleName;
-                bug = Create(kind, title);
+                bug = Create(kind, Failure.Of(kind).Title(ruleName, outcome.evidence));
                 bug["fingerprint"] = fingerprint;
                 bug["description"] = outcome.failures[outcome.failures.Count - 1];
                 if (info != null)
@@ -147,7 +170,7 @@ namespace Qaplay.Runner
             {
                 bug["count"] = Convert.ToInt32(bug["count"]) + 1;
                 bug["lastSeen"] = Now();
-                bool wasOpen = "open".Equals(bug["status"]);
+                bool wasOpen = IsOpen(bug);
                 Reopen(bug);
                 note = "bug " + bug["id"] + " seen " + bug["count"] + " times"
                        + (wasOpen ? "" : true.Equals(bug["regression"]) ? ", reopened as a regression" : ", reopened");
@@ -170,13 +193,13 @@ namespace Qaplay.Runner
         // 심볼리케이션을 넣을 때 스택 기준으로 바꾼다.
         public static string Fingerprint(string kind, string ruleName, string evidence)
         {
-            if (kind != "exception" || evidence == null) return kind + "|" + ruleName;
+            if (!Failure.HasEvidence(kind) || evidence == null) return kind + "|" + ruleName;
             string[] lines = evidence.Split('\n');
             string type = lines[0].Split(':')[0].Trim();
             string frame = lines.Length > 1 ? lines[1] : "";
             int at = frame.IndexOf(" (at ", StringComparison.Ordinal); // 빌드마다 달라지는 파일 위치는 뺀다
             if (at >= 0) frame = frame.Substring(0, at);
-            return "exception|" + type + "|" + frame.Trim();
+            return kind + "|" + type + "|" + frame.Trim();
         }
     }
 
@@ -436,16 +459,16 @@ namespace Qaplay.Runner
 
             // 무엇을 찾을지: 예외는 첫 줄이 같거나, 종류와 맨 위 호출 지점이 같은 것(버그를 가리는 기준과 같다). 크래시와 프리징은 종류
             string kind = bug.GetValueOrDefault("kind") as string;
-            bool lost = kind == "crash" || kind == "freeze";
+            bool lost = Failure.IsLost(kind);
             var firsts = new HashSet<string>();
             var prints = new HashSet<string>();
             if (File.Exists(logFile))
                 foreach (string evidence in ExceptionsIn(File.ReadAllText(logFile)))
                 {
                     firsts.Add(evidence.Split('\n')[0].Trim());
-                    prints.Add(BugStore.Fingerprint("exception", "", evidence));
+                    prints.Add(BugStore.Fingerprint(Failure.Exception, "", evidence));
                 }
-            if (kind == "exception")
+            if (Failure.HasEvidence(kind))
             {
                 firsts.Add(((string)bug["title"]).Trim());
                 if (bug.GetValueOrDefault("fingerprint") is string known) prints.Add(known);
@@ -457,8 +480,8 @@ namespace Qaplay.Runner
             Console.WriteLine("bug " + id + ": looking for " + looking);
 
             Runner.Explore.Hit hit = Runner.Explore.Look(args, settings, (found, evidence) =>
-                found == "exception"
-                    ? firsts.Contains(evidence.Split('\n')[0].Trim()) || prints.Contains(BugStore.Fingerprint("exception", "", evidence))
+                Failure.HasEvidence(found)
+                    ? firsts.Contains(evidence.Split('\n')[0].Trim()) || prints.Contains(BugStore.Fingerprint(found, "", evidence))
                     : lost && found == kind);
             if (hit == null)
             {
@@ -499,7 +522,7 @@ namespace Qaplay.Runner
             List<Outcome> outcomes = Program.Execute(args, new List<string> { rule }, out _);
             bug = store.Load(id); // 실행 중에 같은 버그가 다시 잡혀 갱신됐을 수 있다
             bool passed = outcomes[0].passed;
-            if (passed) bug["status"] = "verified";
+            if (passed) BugStore.Verified(bug);
             else BugStore.Reopen(bug);
             store.Save(bug);
             Console.WriteLine("bug " + id + (passed ? " verified: the regression rule passes" : " is open: the regression rule fails"));

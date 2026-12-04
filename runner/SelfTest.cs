@@ -18,6 +18,7 @@ namespace Qaplay.Runner
             Frame();
             Arguments();
             Retries();
+            FailureTable();
             NoRerunForBrokenGames();
             LostGames();
             Bugs();
@@ -49,6 +50,30 @@ namespace Qaplay.Runner
                 Check(module.problem == null, "module " + module.name + " loads: " + module.problem);
             Console.WriteLine("selftest ok (modules: " + (ran.Count == 0 ? "none" : string.Join(", ", ran)) + ")");
             return 0;
+        }
+
+        // 실패 종류의 표: 어느 코드가 버그인지, 심각도, 제목, 무엇으로 같은 버그를 가리는지
+        static void FailureTable()
+        {
+            foreach (string kind in new[] { Failure.Exception, Failure.Crash, Failure.Freeze })
+                Check(Failure.IsBug(kind), kind + " is a bug");
+            Check(!Failure.IsBug("not_found") && !Failure.IsBug("not_connected") && !Failure.IsBug(null), "other failure codes are not bugs: they are rerun");
+            Check(Failure.Of(Failure.Crash).Severity == "critical" && Failure.Of(Failure.Freeze).Severity == "critical" && Failure.Of(Failure.Exception).Severity == "major",
+                "the severity of a new bug comes from the table");
+            Check(Failure.Of(Failure.Freeze).Title("shop", null) == "Freeze while running shop" && Failure.Of(Failure.Crash).Title("shop", null) == "Crash while running shop"
+                  && Failure.Of(Failure.Exception).Title("shop", "NullReferenceException: x\n  at A.B ()") == "NullReferenceException: x", "the title of a new bug");
+            Check(Failure.IsLost(Failure.Crash) && Failure.IsLost(Failure.Freeze) && !Failure.IsLost(Failure.Exception) && !Failure.IsLost("manual"), "crashes and freezes lose the game");
+            Check(Failure.HasEvidence(Failure.Exception) && !Failure.HasEvidence(Failure.Crash) && !Failure.HasEvidence("manual"), "an exception is told apart by its text");
+            Check(BugStore.Fingerprint(Failure.Exception, "shop", "NullReferenceException: x\n  at A.B () (at Assets/A.cs:3)") == "exception|NullReferenceException|at A.B ()"
+                  && BugStore.Fingerprint(Failure.Crash, "shop", null) == "crash|shop" && BugStore.Fingerprint("manual", "shop", "text") == "manual|shop", "fingerprints");
+
+            var bug = new Dictionary<string, object> { ["status"] = "open", ["issue"] = new Dictionary<string, object>() };
+            Check(!BugStore.ReopenedThere(bug) && BugStore.ResolvedThere(bug) && "resolved".Equals(bug["status"]) && !BugStore.ResolvedThere(bug), "only an open bug becomes resolved");
+            BugStore.Verified(bug);
+            BugStore.Reopen(bug);
+            Check(BugStore.IsOpen(bug) && true.Equals(bug["regression"]) && true.Equals(bug["reopenPending"]), "a verified bug that happens again is a regression");
+            bug["status"] = "closed";
+            Check(!BugStore.ReopenedThere(bug) && "closed".Equals(bug["status"]), "a closed bug is not reopened by the tracker");
         }
 
         // Android 셸이 돌려준 글에서 기기 지표를 읽는다. 글은 에뮬레이터(Android 17)에서 받은 것을 줄인 것이다

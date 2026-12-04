@@ -317,7 +317,7 @@ namespace Qaplay.Runner
                             blocked.Clear();
                             m_Strategy.Tapped(screen, step.line);
                             if (happened.Length == 0) continue;
-                            Found("exception", happened, begin, taps, note, null);
+                            Found(Failure.Exception, happened, begin, taps, note, null);
                             break;
                         }
                     }
@@ -409,11 +409,7 @@ namespace Qaplay.Runner
                 m_Stopped = "the game is gone and the runner did not start it (give --app or --package to go on after a crash)";
                 return kind;
             }
-            if (kind == "freeze" && m_Target.LooksCrashed())
-            {
-                kind = "crash";
-                what = "the game crashed (it stopped responding first: " + what + ")";
-            }
+            kind = Failure.Settle(kind, m_Target, ref what);
             string recovered = Program.Recover(m_Target, kind, logName, out log);
             if (recovered.EndsWith("the game was restarted", StringComparison.Ordinal)) m_Fresh = true;
             else m_Stopped = "the game is gone" + recovered;
@@ -484,7 +480,7 @@ namespace Qaplay.Runner
             if (finding.reproduced != true || m_Bugs == null) return;
 
             // 버그로 올린다. qaplay run이 그 규칙을 돌려 실패했을 때와 같은 모습이다
-            var outcome = new Outcome { file = finding.file, evidence = kind == "exception" ? evidence : null, logPath = log };
+            var outcome = new Outcome { file = finding.file, evidence = Failure.HasEvidence(kind) ? evidence : null, logPath = log };
             outcome.Fail(kind, kind + ": " + evidence);
             string registered = m_Bugs.RecordAuto(outcome, m_Hello);
             finding.bug = outcome.bugId;
@@ -514,7 +510,7 @@ namespace Qaplay.Runner
                 {
                     string happened = Tap(step.selector, ReplayTapMs);
                     if (happened == null) return false; // 이 길로는 거기까지 가지 못한다
-                    if (happened.Length > 0) return finding.kind == "exception" && FirstLine(happened) == finding.First;
+                    if (happened.Length > 0) return Failure.HasEvidence(finding.kind) && FirstLine(happened) == finding.First;
                 }
                 return false;
             }
@@ -566,9 +562,9 @@ namespace Qaplay.Runner
         // 예외는 종류와 맨 위 호출 지점(버그 리포트와 같은 기준), 크래시와 프리징은 누른 요소다
         static string NameOf(string kind, string evidence, Step last)
         {
-            if (kind != "exception") return "explore-" + kind + "-" + Slug(last.selector);
+            if (!Failure.HasEvidence(kind)) return "explore-" + kind + "-" + Slug(last.selector);
             byte[] hash = SHA256.HashData(Encoding.UTF8.GetBytes(BugStore.Fingerprint(kind, "", evidence)));
-            return "explore-exception-" + Slug(FirstLine(evidence).Split(':')[0]) + "-" + Convert.ToHexString(hash, 0, 4).ToLowerInvariant();
+            return "explore-" + kind + "-" + Slug(FirstLine(evidence).Split(':')[0]) + "-" + Convert.ToHexString(hash, 0, 4).ToLowerInvariant();
         }
 
         static string Slug(UiSelector selector) =>

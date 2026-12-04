@@ -320,7 +320,7 @@ namespace Qaplay.Runner
 
             Console.WriteLine("settings file: " + settings.File + (settings.Exists ? "" : " (not there yet: everything below is a default)"));
             string kind = args.Given("app") ? "pc"
-                : args.Given("package") || args.Given("device") ? (args.Get("platform", "android") == "ios" ? "ios" : "android")
+                : args.Given("package") || args.Given("device") ? (args.Get("platform", Defaults.Platform) == "ios" ? "ios" : "android")
                 : settings.Kind ?? "editor";
             values["target"] = kind;
             Console.WriteLine("target: " + kind);
@@ -376,11 +376,11 @@ namespace Qaplay.Runner
             }
             values["rules"] = rules;
             Console.WriteLine("rules: " + (rules.Count == 0 ? "(none: give rule files to qaplay run)" : string.Join(", ", settings.Rules)));
-            Show("retries", "retries", "1");
-            Show("freezeSeconds", "freeze-seconds", "10");
-            Show("launchSeconds", "launch-seconds", "60");
-            Show("connectFrom", "connect-from", "runner");
-            if (args.Get("connect-from", "runner") == "game")
+            Show("retries", "retries", Defaults.Retries.ToString(CultureInfo.InvariantCulture));
+            Show("freezeSeconds", "freeze-seconds", Defaults.FreezeSeconds.ToString(CultureInfo.InvariantCulture));
+            Show("launchSeconds", "launch-seconds", Defaults.LaunchSeconds.ToString(CultureInfo.InvariantCulture));
+            Show("connectFrom", "connect-from", Defaults.ConnectFrom);
+            if (args.Get("connect-from", Defaults.ConnectFrom) == "game")
             {
                 Show("connectPort", "connect-port", GameLink.ListenPort.ToString(CultureInfo.InvariantCulture));
                 bool token = GameToken.Read(out _) != null;

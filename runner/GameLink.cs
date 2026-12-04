@@ -39,7 +39,7 @@ namespace Qaplay.Runner
         /// <summary>명령의 값(명령줄과 프로젝트 설정)에서 방법을 고른다. 방법을 가르는 조건은 여기에만 있다.</summary>
         public static GameLink From(Args args)
         {
-            string from = args.Get("connect-from", "runner");
+            string from = args.Get("connect-from", Defaults.ConnectFrom);
             if (from == "runner") return new ToGameLink(args.Get("host", "127.0.0.1"), args.Int("port", Program.AgentPort));
             if (from != "game") throw new UsageException("--connect-from must be runner or game");
             int port = args.Int("connect-port", ListenPort);

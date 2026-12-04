@@ -57,7 +57,7 @@ namespace Qaplay.Runner
             // 빌드 파일이 있는지는 띄울 때 본다: 이미 떠 있는 빌드에 붙기만 하는 명령(dump 등)은 그 파일이 없어도 된다
             if (path != null) return new PcBuildTarget(path, args.Get("app-args", ""), launch);
             // 기기가 어느 쪽인지는 --platform으로 가른다(설정의 target.kind가 ios이면 ios). 주지 않으면 Android다
-            string platform = args.Get("platform", "android");
+            string platform = args.Get("platform", Defaults.Platform);
             if (platform != "android" && platform != "ios") throw new UsageException("--platform must be android or ios");
             string device = args.Get("device", null);
             if (package != null && device == null) throw new UsageException("--package needs --device");
@@ -78,9 +78,9 @@ namespace Qaplay.Runner
             {
                 this.link = link;
                 this.connect = connect;
-                artifacts = args.Get("artifacts", "qaplay-artifacts");
+                artifacts = args.Get("artifacts", Defaults.Artifacts);
                 // 게임이 뜨고 에이전트가 답하기까지 기다리는 시간. 큰 게임은 처음 뜨는 데 오래 걸린다
-                seconds = args.Int("launch-seconds", 60);
+                seconds = args.Int("launch-seconds", Defaults.LaunchSeconds);
             }
 
             public string Saved(string name) => name == null ? null : Path.GetFullPath(Path.Combine(artifacts, name));

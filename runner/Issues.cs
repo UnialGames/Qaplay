@@ -184,17 +184,15 @@ namespace Qaplay.Runner
                 }
                 else say("bug " + id + " (" + issue["key"] + ") happened again: noted in " + tracker.Name);
             }
-            else if (state.done && "open".Equals(bug["status"]))
+            else if (state.done && BugStore.ResolvedThere(bug))
             {
                 // 도구에서 고쳤다고 했다. 회귀 규칙이 있으면 qaplay bugs verify로 확인한다
-                bug["status"] = "resolved";
                 say("bug " + id + " (" + issue["key"] + ") is " + state.name + " in " + tracker.Name + ": marked resolved here"
                     + (bug.GetValueOrDefault("rule") is string ? "; check it with qaplay bugs verify " + id : ""));
             }
-            else if (!state.done && ("resolved".Equals(bug["status"]) || "verified".Equals(bug["status"])))
+            else if (!state.done && BugStore.ReopenedThere(bug))
             {
                 // 사람이 도구에서 다시 열었다
-                bug["status"] = "open";
                 say("bug " + id + " (" + issue["key"] + ") is " + state.name + " again in " + tracker.Name + ": open here too");
             }
             issue["status"] = state.name;

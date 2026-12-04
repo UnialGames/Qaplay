@@ -126,9 +126,9 @@ namespace Qaplay.Runner
                     long now = Environment.TickCount64;
                     long untilFreeze = m_FrameChangedAt + m_FreezeMs - now;
                     if (untilFreeze <= 0)
-                        throw new AgentLostException("freeze", "the game stopped at frame " + m_Frame + " for " + m_FreezeMs + " ms (during " + cmd + ")");
+                        throw new AgentLostException(Failure.Freeze, "the game stopped at frame " + m_Frame + " for " + m_FreezeMs + " ms (during " + cmd + ")");
                     if (deadline - now <= 0)
-                        throw new AgentLostException("freeze", "no response to " + cmd + " within " + waitMs + " ms");
+                        throw new AgentLostException(Failure.Freeze, "no response to " + cmd + " within " + waitMs + " ms");
 
                     // 프레임이 도착할 때까지만 기한을 걸고 기다린다. 읽는 도중에 끊으면 다음 프레임의 경계를 잃는다
                     long waitUs = Math.Min(untilFreeze, deadline - now) * 1000;
@@ -144,7 +144,7 @@ namespace Qaplay.Runner
             }
             catch (Exception e) when (!(e is AgentLostException) && (e is IOException || e is SocketException || e is ObjectDisposedException))
             {
-                throw new AgentLostException("crash", "the connection to the game was lost (during " + cmd + "): " + e.Message);
+                throw new AgentLostException(Failure.Crash, "the connection to the game was lost (during " + cmd + "): " + e.Message);
             }
         }
 

@@ -15,11 +15,11 @@ namespace Qaplay.Runner
         public const int AgentPort = 27275;   // 게임 안의 에이전트가 기다리는 포트
         public const int RelayPort = 27276;   // serve가 Python 스크립트에 여는 포트
 
-        const string Usage =
+        static readonly string Usage =
             "usage:\n" +
             "  qaplay run [<rule.yaml | folder>...] run rules (none given: the rules folders of the settings);\n" +
             "                                       exit code 0 = all passed (flaky counts as passed), 1 = failed\n" +
-            "      [--retries N]   rerun a failed rule up to N times (default 1); passing on a rerun is reported as flaky\n" +
+            "      [--retries N]   rerun a failed rule up to N times (default " + Defaults.Retries + "); passing on a rerun is reported as flaky\n" +
             "      [--junit FILE]  also write the results as JUnit XML\n" +
             "      the results also go to the test case sheet, when the settings connect one (qaplay tc init)\n" +
             "      [--reports DIR] keep this run (results, numbers, failed screens, game log) in DIR (default qaplay-reports; \"off\" to disable)\n" +
@@ -39,8 +39,8 @@ namespace Qaplay.Runner
             "      run and layout skip the issues listed in --exceptions FILE (default qaplay-layout-exceptions.json)\n" +
             "  qaplay mocks                         list the mocks the game registered and the scenarios a rule can pick with mock\n" +
             "  qaplay memory                        show the memory the game uses now (what assertMemory compares, in MB)\n" +
-            "  qaplay frames [--seconds N]          measure frame times for N seconds (default 5): what assertFrameTime compares\n" +
-            "  qaplay device [--seconds N]          read what only the OS knows, over N seconds (default 5): CPU, and on Android PSS,\n" +
+            "  qaplay frames [--seconds N]          measure frame times for N seconds (default " + Defaults.MeasureSeconds + "): what assertFrameTime compares\n" +
+            "  qaplay device [--seconds N]          read what only the OS knows, over N seconds (default " + Defaults.MeasureSeconds + "): CPU, and on Android PSS,\n" +
             "                                       thermal status and battery; needs --device, or --app for a PC build (CPU only)\n" +
             "      [--json]        run, check, dump, values, layout, mocks, memory, frames, device, devices, settings, modules:\n" +
             "                      print the result as JSON on stdout;\n" +
@@ -76,12 +76,12 @@ namespace Qaplay.Runner
             "  [--platform ios] [--device UDID] [--iproxy PATH]\n" +
             "                                       iOS (on a Mac with Xcode 16 or later and iproxy; the device runs iOS 17 or later):\n" +
             "                                       forward the port to this device over USB first\n" +
-            "  [--freeze-seconds N]                 a game whose frames stop for N seconds is frozen (default 10)\n" +
+            "  [--freeze-seconds N]                 a game whose frames stop for N seconds is frozen (default " + Defaults.FreezeSeconds + ")\n" +
             "let the runner start the game, so it can restart it after a crash or a freeze (run, serve):\n" +
             "  [--app GAME.EXE] [--app-args \"...\"]  a PC build\n" +
             "  [--package NAME]                     an Android app on --device, or with --platform ios the bundle ID of an iOS app\n" +
-            "  [--artifacts DIR]                    where game logs are saved (default qaplay-artifacts)\n" +
-            "  [--launch-seconds N]                 how long to wait for the game to answer after starting it (default 60)\n" +
+            "  [--artifacts DIR]                    where game logs are saved (default " + Defaults.Artifacts + ")\n" +
+            "  [--launch-seconds N]                 how long to wait for the game to answer after starting it (default " + Defaults.LaunchSeconds + ")\n" +
             "a C# exception, a crash or a freeze fails the rule and is never rerun\n" +
             "exit code 2 = bad usage or the game could not be reached";
 
@@ -208,7 +208,7 @@ namespace Qaplay.Runner
         /// <param name="evidence">있으면 실패한 화면을 찍어 두고, 러너가 띄운 게임의 로그를 끝날 때 남긴다(실행 리포트에 들어간다).</param>
         internal static List<Outcome> Execute(Args args, List<string> files, out Dictionary<string, object> info, RunEvidence evidence = null)
         {
-            int retries = args.Int("retries", 1);
+            int retries = args.Int("retries", Defaults.Retries);
             // 게임이 도는 곳(에디터, PC 빌드, Android). 띄운 게임의 에이전트가 답하는지는 그 대상을 거쳐 붙어 본다
             GameTarget target = null;
             target = GameTarget.From(args, GameLink.From(args), () => Connect(args, target, true));
@@ -255,7 +255,7 @@ namespace Qaplay.Runner
                                 client ??= Connect(args, target); // 앞에서 연결을 잃었으면 다시 붙는다
                                 client.Exceptions.Clear();
                                 RuleResult result = Attempt(outcome.rule, client, device, exceptions, out outcome.ignored);
-                                if (result.memory != null) outcome.SaveMemory(result, args.Get("artifacts", "qaplay-artifacts"));
+                                if (result.memory != null) outcome.SaveMemory(result, args.Get("artifacts", Defaults.Artifacts));
                                 outcome.frames = result.frames;
                                 outcome.device = result.device;
                                 // 아무 값도 읽지 않는 요청을 하나 보내, 그 앞에 게임이 보낸 이벤트를 모두 받아 낸다
@@ -265,7 +265,7 @@ namespace Qaplay.Runner
                                     outcome.evidence = client.Exceptions[0];
                                     result = new RuleResult
                                     {
-                                        code = "exception",
+                                        code = Failure.Exception,
                                         message = string.Join("\n", client.Exceptions) + (result.passed ? "" : "\nalso: " + result),
                                     };
                                 }
@@ -281,11 +281,7 @@ namespace Qaplay.Runner
                                 string kind = e.Kind, note = e.Message;
                                 if (target.CanLaunch)
                                 {
-                                    if (kind == "freeze" && target.LooksCrashed())
-                                    {
-                                        kind = "crash";
-                                        note = "the game crashed (it stopped responding first: " + note + ")";
-                                    }
+                                    kind = Failure.Settle(kind, target, ref note);
                                     note += Recover(target, kind, Path.GetFileNameWithoutExtension(file) + "." + kind + ".log", out outcome.logPath);
                                 }
                                 return new RuleResult { code = kind, message = note };
@@ -331,7 +327,7 @@ namespace Qaplay.Runner
             saved = null;
             try
             {
-                saved = target.Stop(logName, kind == "crash");
+                saved = target.Stop(logName, Failure.Died(kind));
                 if (target.ExitNote != null) note += "; " + target.ExitNote;
                 if (saved != null) note += "; log saved to " + saved;
                 target.Launch();
@@ -543,7 +539,7 @@ namespace Qaplay.Runner
         // 예산(assertFrameTime)을 정하기 전에 지금 화면의 프레임 시간을 본다: 재기를 시작하고, 기다렸다가, 읽는다
         static int FrameTimes(Args args)
         {
-            int seconds = args.Int("seconds", 5);
+            int seconds = args.Int("seconds", Defaults.MeasureSeconds);
             using AgentClient client = Connect(args);
             Ok(client.Request("frames", null));
             System.Threading.Thread.Sleep(seconds * 1000);
@@ -556,7 +552,7 @@ namespace Qaplay.Runner
         // 예산(assertDevice)을 정하기 전에 OS에서 읽은 기기 지표를 본다. --app을 주면 그 빌드를 띄워서 잰다
         static int Device(Args args)
         {
-            int seconds = args.Int("seconds", 5);
+            int seconds = args.Int("seconds", Defaults.MeasureSeconds);
             GameTarget target = null;
             target = GameTarget.From(args, GameLink.From(args), () => Connect(args, target, true));
             try
@@ -613,7 +609,7 @@ namespace Qaplay.Runner
         static int Devices(Args args)
         {
             // iOS 기기도 같은 모양으로 낸다(시리얼 자리에 UDID, 모델 자리에 기기의 이름, 쓸 수 있으면 state가 device). 설정 화면이 같은 코드로 읽는다
-            List<Adb.Device> devices = args.Get("platform", "android") == "ios"
+            List<Adb.Device> devices = args.Get("platform", Defaults.Platform) == "ios"
                 ? IosTools.From(args).Devices().ConvertAll(d => new Adb.Device { serial = d.udid, state = d.ready ? "device" : d.state, model = d.name })
                 : Adb.Parse(Adb.Run(Adb.Find(args.Get("adb", null)), "devices", "-l"));
             if (devices.Count == 0) Console.WriteLine("no devices");
@@ -633,14 +629,14 @@ namespace Qaplay.Runner
         /// <summary>게임에 붙는다(띄우지는 않는다). 대상은 명령의 값과 프로젝트 설정에서 고른다.</summary>
         internal static AgentClient Connect(Args args) => Connect(args, GameTarget.From(args, GameLink.From(args), null));
 
-        static int LaunchMs(Args args) => args.Int("launch-seconds", 60) * 1000;
+        static int LaunchMs(Args args) => args.Int("launch-seconds", Defaults.LaunchSeconds) * 1000;
 
         /// <summary>
         /// 누가 접속을 거는지는 GameLink가 정하고(러너가 게임에, 또는 게임이 러너에), 이어진 뒤는 같다.
         /// probing: 띄운 게임이 답하는지 되풀이해 보는 중이다. 게임이 접속해 오기를 오래 기다리지 않는다(그 사이에 게임이 끝났는지 봐야 한다).
         /// </summary>
         internal static AgentClient Connect(Args args, GameTarget target, bool probing = false) =>
-            new AgentClient(GameLink.From(args).Open(target, probing ? 1000 : LaunchMs(args)), args.Int("freeze-seconds", 10) * 1000);
+            new AgentClient(GameLink.From(args).Open(target, probing ? 1000 : LaunchMs(args)), args.Int("freeze-seconds", Defaults.FreezeSeconds) * 1000);
     }
 
     sealed class UsageException : Exception
@@ -810,7 +806,7 @@ namespace Qaplay.Runner
                     break;
                 }
                 Fail(result.code, result.step == null ? result.code + ": " + result.message : result.ToString());
-                if (result.code == "exception" || result.code == "crash" || result.code == "freeze") break;
+                if (Failure.IsBug(result.code)) break;
             }
         }
 
