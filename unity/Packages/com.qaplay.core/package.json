@@ -1,6 +1,6 @@
 {
   "name": "com.qaplay.core",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "displayName": "qaplay Core",
   "description": "qaplay: automated QA for Unity games. The agent in the game does what the runner asks (find elements, tap them with virtual touches, wait, measure), and the settings are in Project Settings > qaplay. The runner is installed from there with one button.",
   "unity": "6000.3",

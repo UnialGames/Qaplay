@@ -1,7 +1,7 @@
 """배포용 러너 묶음을 만든다: dist/qaplay-runner-<rid>.zip 과 그 체크섬(.sha256).
 
     python scripts/publish_runner.py win-x64            # win-x64, osx-arm64, osx-x64, linux-x64
-    python scripts/publish_runner.py win-x64 --tag v0.1.0
+    python scripts/publish_runner.py win-x64 --tag v0.2.0
 
 묶음에는 .NET이 들어 있다(받은 사람이 .NET을 설치하지 않아도 된다). 모듈(xlsx, google, jira)도 함께 넣는다.
 릴리스 워크플로(.github/workflows/release.yml)와 사람이 같은 스크립트를 쓴다. Unity의 "러너 설치" 버튼이 이 묶음을 받아 푼다.
@@ -23,16 +23,19 @@ def versions():
     project = open(os.path.join(ROOT, "runner", "qaplay.csproj"), encoding="utf-8").read()
     runner = re.search(r"<Version>([^<]+)</Version>", project).group(1)
     package = json.load(open(os.path.join(ROOT, "unity", "Packages", "com.qaplay.core", "package.json"), encoding="utf-8"))["version"]
-    return runner, package
+    info = open(os.path.join(ROOT, "unity", "Packages", "com.qaplay.core", "Runtime", "QaplayInfo.cs"), encoding="utf-8").read()
+    agent = re.search(r'AgentVersion = "([^"]+)"', info).group(1)
+    return runner, package, agent
 
 
 def main(argv):
     if len(argv) < 2 or argv[1].startswith("-"):
         sys.exit(__doc__)
     rid = argv[1]
-    runner, package = versions()
-    if runner != package:
-        sys.exit("the runner is %s but the Unity package is %s: they are released together, make them the same" % (runner, package))
+    runner, package, agent = versions()
+    if not runner == package == agent:
+        sys.exit("the runner is %s, the Unity package %s and its agent (QaplayInfo.AgentVersion) %s: they are released together, make them the same"
+                 % (runner, package, agent))
     if "--tag" in argv:
         tag = argv[argv.index("--tag") + 1]
         if tag != "v" + runner:
