@@ -1,44 +1,13 @@
 # 구조
 
-qaplay가 어떻게 나뉘어 있고, 무엇이 무엇을 부르며, 코드가 어디에 있는지를 적는다. 도식은 UML이다(GitHub가 그려 준다).
+qaplay가 어떻게 나뉘어 있고, 무엇이 무엇을 부르며, 코드가 어디에 있는지를 적는다. 도식은 UML이다. 그림은 `scripts/draw_architecture.py`가 그린다(구조가 바뀌면 그 스크립트를 고치고 다시 돌린다).
 
 - 상태(2026-12-04): `main`(v0.1.0 뒤)의 코드를 읽고 세어서 적었다. 줄 수와 파일 수는 그날의 값이다
 - 무엇을 왜 그렇게 정했는지는 [작업 계획](plan.md)에, 메시지의 형식은 [프로토콜](../protocol/README.md)에 있다. 이 문서는 그 결과로 생긴 모양만 적는다
 
 ## 1. 한눈에
 
-```mermaid
-flowchart LR
-  subgraph PC["PC"]
-    direction TB
-    script["Python 스크립트"]
-    runner["러너 qaplay<br/>.NET 10 명령"]
-    modules["모듈<br/>xlsx, google, jira"]
-    settings[("qaplay.json")]
-    store[("리포트, 버그<br/>폴더")]
-    editor["Unity 에디터<br/>설정 화면"]
-  end
-  subgraph GAME["게임 프로세스 (에디터 Play, PC 빌드, 기기의 앱)"]
-    agent["에이전트<br/>QA 빌드에만 들어감"]
-    ui["게임의 UI<br/>uGUI, UI Toolkit"]
-  end
-  subgraph OUT["바깥"]
-    sheet["Google Sheets"]
-    jira["Jira"]
-    release["GitHub 릴리스"]
-  end
-  script -- "TCP, 같은 프로토콜" --> runner
-  runner <-- "TCP: 길이 4바이트 + JSON" --> agent
-  agent --> ui
-  runner --> modules
-  modules --> sheet
-  modules --> jira
-  runner --> settings
-  runner --> store
-  editor --> settings
-  editor -- "명령으로 부름" --> runner
-  editor -- "러너 묶음 받기" --> release
-```
+![PC의 러너와 게임 안의 에이전트가 TCP로 이야기하고, 러너는 설정 파일과 모듈과 결과 폴더를 쓰며, 에디터는 설정을 쓰고 러너를 부르고 릴리스에서 러너를 받는다](architecture/01-overview.svg)
 
 - 판정은 러너가 하고 조작은 에이전트가 한다. 에이전트는 시키는 일(요소 읽기, 누르기, 기다리기, 재기)만 하고, 무엇이 통과인지 모른다.
 - 에디터의 창은 시트나 Jira에 직접 닿지 않는다. 러너를 명령으로 불러 그 결과를 보여 준다. 같은 일을 두 벌로 만들지 않으려는 것이다.
@@ -46,42 +15,9 @@ flowchart LR
 
 ## 2. 어셈블리와 의존
 
-```mermaid
-flowchart TB
-  subgraph PKG["Unity 패키지 com.qaplay.core"]
-    api["Qaplay.Api<br/>게임이 부르는 것<br/>늘 컴파일"]
-    core["Qaplay.Core<br/>규칙, 요소, JSON"]
-    inj["Qaplay.Injection<br/>가상 터치"]
-    ugui["Qaplay.UGUI<br/>uGUI 어댑터"]
-    uitk["Qaplay.UIToolkit<br/>UI Toolkit 어댑터"]
-    agent["Qaplay.Agent<br/>서버, 세션, 제보, 측정"]
-    ed["Qaplay.Editor<br/>설정 화면, 설치"]
-  end
-  subgraph RUN["러너 (어셈블리 하나: qaplay)"]
-    runner["Qaplay.Runner"]
-    shared["패키지와 같은 파일 8개<br/>Json, RuleReader, RuleRunner, RuleChecker,<br/>UiNode, UiFinder, RuleRecorder, QaplayException"]
-  end
-  subgraph MOD["모듈 (실행할 때 읽음)"]
-    xlsx["qaplay.xlsx<br/>ClosedXML"]
-    google["qaplay.google"]
-    jira["qaplay.jira"]
-  end
-  core --> api
-  ugui --> core
-  ugui --> api
-  uitk --> core
-  uitk --> api
-  agent --> core
-  agent --> inj
-  ed --> core
-  ed --> ugui
-  ed --> agent
-  runner --> shared
-  shared -. "같은 파일" .-> core
-  xlsx --> runner
-  google --> runner
-  jira --> runner
-```
+![패키지의 어셈블리 일곱과 러너와 모듈 셋의 의존. 에이전트는 UI 어댑터를 참조하지 않고, 러너는 패키지의 파일 여덟을 같이 쓰며, 모듈이 러너를 참조한다](architecture/02-assemblies.svg)
+
+어셈블리와 의존. 점선 화살표는 의존(참조)이다. Editor는 Core도, UGUI와 UIToolkit은 Api도 직접 참조한다(선은 줄였다).
 
 - `Qaplay.Api`만 출시 빌드에도 들어간다. 그 안의 함수는 `[Conditional("QAPLAY")]`라 출시 빌드에서는 호출이 사라진다. 나머지 런타임 어셈블리는 `QAPLAY` 심벌이 있거나 에디터일 때만 컴파일된다.
 - 에이전트는 UI 어댑터의 어셈블리를 참조하지 않는다. 어댑터가 읽힐 때 스스로 등록한다(`UiAdapters.Register`). 그래서 UI 시스템을 더해도 에이전트를 고치지 않는다.
@@ -92,103 +28,15 @@ flowchart TB
 
 종류가 여럿일 수 있는 것은 인터페이스나 추상 클래스로 빼 두었고, 무엇을 쓸지는 설정에서 고른다. 고르는 조건문은 `From`이나 `For` 한곳에만 있다.
 
-```mermaid
-classDiagram
-  direction LR
-  class GameTarget {
-    <<abstract>>
-    +Kind
-    +CanLaunch
-    +Prepare(port)
-    +Launch()
-    +LooksCrashed()
-    +Stop(saveLogAs, crashed)
-    +ReadOs()
-    +From(args, link, connect)$
-  }
-  GameTarget <|-- AttachedTarget
-  GameTarget <|-- PcBuildTarget
-  GameTarget <|-- AndroidTarget
-  GameTarget <|-- IosTarget
-  class IosTools {
-    <<abstract>>
-    +Devices()
-    +Forward()
-    +Launch()
-  }
-  IosTools <|-- XcodeTools
-  IosTarget --> IosTools
-  class GameLink {
-    <<abstract>>
-    +Open(target, waitMs)
-    +Tell(start)
-    +From(args)$
-  }
-  GameLink <|-- ToGameLink
-  GameLink <|-- FromGameLink
-  class IRunOutput {
-    <<interface>>
-    +Write(run)
-  }
-  IRunOutput <|.. ReportOutput
-  IRunOutput <|.. SheetOutput
-  IRunOutput <|.. JunitOutput
-  IRunOutput <|.. GithubActionsOutput
-  class IExploreStrategy {
-    <<interface>>
-    +Begin()
-    +Pick(screen, candidates)
-    +Tapped(screen, line)
-  }
-  IExploreStrategy <|.. GuidedStrategy
-  IExploreStrategy <|.. RandomStrategy
-  class ISheetProvider {
-    <<interface>>
-    +Open(config)
-  }
-  ISheetProvider <|.. CsvProvider
-  ISheetProvider <|.. XlsxProvider
-  ISheetProvider <|.. GoogleProvider
-  class IIssueTracker {
-    <<interface>>
-  }
-  IIssueTracker <|.. JiraTracker
-```
+![러너의 갈아 끼우는 자리 일곱: 실행 대상, iOS 도구, 연결 방향, 결과 출력, 탐색 전략, 시트, 이슈 관리 도구와 그 구현들](architecture/03-runner-classes.svg)
+
+러너의 갈아 끼우는 자리. 빈 세모는 상속(실선)과 구현(점선)이다.
 
 게임 쪽에도 둘이 있다.
 
-```mermaid
-classDiagram
-  direction LR
-  class IUiAdapter {
-    <<interface>>
-    +Name
-    +Dump(dump)
-    +CheckTappable(dump, node, point)
-    +Layout(checks)
-    +TakeGhosts()
-    +ListenHistory()
-  }
-  IUiAdapter <|.. UguiAdapter
-  IUiAdapter <|.. UitkAdapter
-  class UiSystem {
-    +Dump()
-    +PointOf(dump, selector)
-    +WaitForPoints()
-  }
-  UiSystem o-- IUiAdapter
-  class IAgentLink {
-    <<interface>>
-    +Next()
-    +Close()
-  }
-  IAgentLink <|.. ListenLink
-  IAgentLink <|.. DialLink
-  AgentServer --> IAgentLink
-  AgentServer --> AgentSession
-  AgentSession --> UiSystem
-  AgentSession --> TouchInjector
-```
+![게임 쪽의 갈아 끼우는 자리 둘: 연결을 얻는 방법과 UI 어댑터. 서버는 연결을 얻어 세션을 만들고, 세션은 UI 시스템에 요소를 묻고 터치를 넣는다](architecture/04-game-classes.svg)
+
+게임 쪽의 갈아 끼우는 자리. 빈 마름모는 여럿을 가진다는 뜻이다.
 
 | 자리 | 구현 | 고르는 곳 | 파일 |
 |---|---|---|---|
@@ -205,183 +53,36 @@ classDiagram
 
 ### 4.1 규칙 하나를 돌린다 (`qaplay run`)
 
-```mermaid
-sequenceDiagram
-  autonumber
-  actor U as 사람이나 CI
-  participant P as Program
-  participant T as GameTarget
-  participant C as AgentClient
-  participant R as RuleRunner
-  participant S as AgentServer
-  participant A as AgentSession
-  participant X as UiSystem과 어댑터
-  participant I as TouchInjector
-  U->>P: qaplay run 규칙.yaml
-  P->>P: 설정을 읽어 명령의 값으로 (ProjectSettings.ApplyTo)
-  P->>T: Launch()
-  T-->>P: 에이전트가 답할 때까지 기다림
-  P->>C: 연결 (GameLink.Open)
-  C->>S: hello
-  S-->>C: 앱, 플랫폼, 화면, 명령 목록
-  P->>R: Run(rule, call)
-  loop 규칙의 명령마다
-    R->>C: tap (셀렉터, 제한 시간)
-    C->>S: 요청 프레임
-    S->>A: Handle (메인 스레드, 하나씩)
-    A->>A: 입력이 닿는 설정인지 (아니면 no_input)
-    A->>X: 요소를 찾고 누를 수 있는지
-    X-->>A: 누를 자리
-    A->>I: 터치 누름과 뗌 (네 프레임)
-    A-->>C: 응답
-    C-->>R: 결과
-  end
-  R-->>P: RuleResult
-  P->>C: 빈 get (쌓인 이벤트 받기)
-  P->>P: 예외가 왔으면 실패로
-  P->>P: 결과 남기기 (IRunOutput들: 리포트, 시트, JUnit, CI)
-  P-->>U: 통과와 실패 수, 종료 코드
-```
+![qaplay run이 게임을 띄워 붙고, 규칙의 명령마다 에이전트에 요청해 응답을 받고, 끝나면 결과를 남기는 순서](architecture/05-run-sequence.svg)
+
+규칙 하나를 돌리는 순서. 실선은 부름, 점선은 돌아오는 답이다.
 
 - 규칙 실행기(`RuleRunner`)는 코루틴이다. 러너에서는 끝까지 그냥 돌리고(`while (run.MoveNext())`), 요청은 응답이 올 때까지 막고 기다린다. 에디터의 Rules 창은 같은 코드를 게임 프레임에 맞춰 돌린다.
 - 에이전트는 요청을 받는 스레드와 처리하는 스레드가 다르다. 받는 스레드가 프레임을 큐에 넣고, 메인 스레드의 `Update`가 하나씩 꺼내 코루틴으로 처리한다. 탭은 여러 프레임에 걸치기 때문이다.
 
 ### 4.2 `tap`이 누르기 전에 보는 것
 
-```mermaid
-flowchart TD
-  start([tap 요청]) --> input{"새 입력이<br/>켜진 프로젝트인가"}
-  input -- 아니오 --> noinput[no_input]
-  input -- 예 --> find{"셀렉터에 걸리는<br/>요소가 하나인가"}
-  find -- 없음 --> wait{"제한 시간이<br/>남았나"}
-  find -- 여럿 --> ambiguous[ambiguous]
-  find -- 하나 --> visible{"화면 안이고 보이고<br/>입력을 받는가"}
-  visible -- 아니오 --> wait
-  visible -- 예 --> module{"uGUI이면 EventSystem과<br/>새 입력 모듈이 있나"}
-  module -- 아니오 --> noinput
-  module -- 예 --> hit{"그 자리의 맨 위 요소가<br/>대상인가"}
-  hit -- 아니오 --> wait
-  hit -- 예 --> inject[터치를 넣는다]
-  inject --> done([응답: 누른 자리])
-  wait -- "예: 다음 프레임에" --> find
-  wait -- 아니오 --> fail[not_found 또는 not_tappable]
-```
+![tap이 누르기 전에 차례로 보는 것: 새 입력이 켜졌는지, 요소가 하나인지, 보이고 입력을 받는지, uGUI의 입력 모듈이 맞는지, 그 자리의 맨 위가 대상인지. 아직 안 되면 제한 시간까지 프레임마다 다시 본다](architecture/06-tap-activity.svg)
+
+tap이 누르기 전에 보는 것. 둥근 끝은 오류 코드로 끝나는 자리다.
 
 ### 4.3 예외, 크래시, 프리징
 
-```mermaid
-sequenceDiagram
-  autonumber
-  participant P as Program
-  participant C as AgentClient
-  participant T as GameTarget
-  participant G as 게임과 에이전트
-  participant B as BugStore
-  Note over G: 생존 신호는 타이머 스레드가 보낸다.<br/>메인 스레드가 멈춰도 계속 가고 프레임 번호만 멈춘다
-  G-->>C: evt heartbeat (프레임 번호)
-  alt 코드의 예외
-    G-->>C: evt exception (메시지, 스택)
-    C->>C: Exceptions에 쌓음
-    P->>P: 규칙이 끝난 뒤 실패로 (다시 돌리지 않음)
-  else 크래시
-    G--xC: 연결이 끊김
-    C-->>P: AgentLostException(crash)
-  else 프리징
-    G-->>C: heartbeat의 프레임 번호가 그대로
-    C-->>P: AgentLostException(freeze)
-    P->>T: LooksCrashed()
-    T-->>P: 로그에 크래시 흔적이 있으면 crash로 바꿈
-  end
-  opt 러너가 띄운 게임일 때
-    P->>T: Stop(로그 이름, 크래시인지)
-    T-->>P: 저장한 로그의 경로
-    P->>T: Launch()
-  end
-  P->>B: RecordAuto(결과)
-  B-->>P: 새 버그, 또는 같은 버그의 횟수 +1
-```
+![예외는 이벤트로, 크래시는 끊긴 연결로, 프리징은 멈춘 프레임 번호로 알아채고, 러너가 띄운 게임이면 로그를 챙겨 다시 띄운 뒤 버그로 올리는 순서](architecture/07-failure-sequence.svg)
 
 ### 4.4 자동 탐색 (`qaplay explore`)
 
-```mermaid
-sequenceDiagram
-  autonumber
-  participant E as Explore
-  participant St as IExploreStrategy
-  participant C as AgentClient
-  participant G as 게임과 에이전트
-  participant B as BugStore
-  loop 누를 횟수가 남은 동안
-    E->>C: reset, seed (처음 상태로)
-    loop 깊이 한도까지
-      E->>C: dump
-      C-->>E: 화면의 요소
-      E->>E: 후보 = 보이고 입력을 받는 것 - 누르지 않을 요소
-      E->>St: Pick(화면, 후보)
-      St-->>E: 하나
-      E->>C: tap
-      alt 눌리지 않음
-        E->>E: 이 화면에서 다시 고르지 않음
-      else 눌림
-        E->>St: Tapped(화면, 요소)
-      end
-      break 예외, 크래시, 프리징
-        E->>E: 찾음
-      end
-    end
-    opt 찾았으면
-      E->>C: 확인: 처음 상태에서 그대로 다시 돌림
-      loop 줄이기: 탭을 덩어리로 빼 보며
-        E->>C: 처음 상태에서 다시 돌림
-      end
-      E->>E: 경로를 규칙 파일로 저장
-      E->>B: 재현된 것만 RecordAuto
-    end
-  end
-```
+![자동 탐색이 처음 상태에서 화면을 읽고 전략이 고른 요소를 누르기를 되풀이하다가, 문제를 찾으면 다시 돌려 확인하고 줄여서 저장하고 버그로 올리는 순서](architecture/08-explore-sequence.svg)
 
 - `qaplay bugs explore 번호`는 같은 탐색에 "찾던 것인지" 묻는 함수 하나를 더 준 것이다(`Explore.Look`). 찾던 것을 만나면 멈추고, 그 경로를 그 버그의 재현 스텝으로 둔다.
 
 ### 4.5 새 프로젝트에 설치한다
 
-```mermaid
-sequenceDiagram
-  autonumber
-  actor U as 사용자
-  participant PM as Package Manager
-  participant ED as 설정 화면
-  participant IN as QaplayRunnerInstall
-  participant GH as GitHub 릴리스
-  participant R as 러너
-  U->>PM: Git 주소로 패키지 설치
-  PM-->>U: 패키지와 의존 패키지
-  U->>ED: Project Settings > qaplay
-  ED->>ED: 러너를 찾음 (고른 것, 환경 변수, 저장소의 빌드, 설치된 것, PATH)
-  U->>ED: 설치
-  ED->>IN: Install()
-  IN->>GH: v버전/qaplay-runner-플랫폼.zip
-  GH-->>IN: 묶음
-  IN->>GH: .sha256
-  IN->>IN: 체크섬이 맞으면 사용자 폴더에 풂
-  U->>ED: 입력 켜기 (필요하면)
-  U->>ED: 샘플 가져오기 (선택)
-  ED->>R: qaplay settings (러너로 설정 확인)
-  R-->>ED: 지금 쓰이는 값과 문제
-```
+![새 프로젝트에서 패키지를 설치하고, 설정 화면의 설치 버튼이 릴리스에서 러너 묶음을 받아 체크섬을 확인해 풀고, 입력을 켜고 샘플을 가져오는 순서](architecture/09-install-sequence.svg)
 
 ### 4.6 버그의 상태
 
-```mermaid
-stateDiagram-v2
-  [*] --> open: 러너가 올림(예외, 크래시, 프리징)<br/>테스터의 제보, 탐색이 찾음
-  open --> resolved: 고쳤다고 표시 (bugs set)
-  resolved --> verified: 회귀 규칙이 통과 (bugs verify)
-  resolved --> open: 회귀 규칙이 실패
-  verified --> closed: 닫음
-  verified --> open: 다시 남 (regression)
-  closed --> open: 다시 남 (regression)
-  open --> open: 다시 남 (횟수 +1)
-```
+![버그의 상태: open에서 고쳤다고 표시하면 resolved, 회귀 규칙이 통과하면 verified, 닫으면 closed. 다시 나면 어느 상태에서든 open으로 돌아오고 verified나 closed였으면 regression으로 표시된다](architecture/10-bug-states.svg)
 
 ## 5. 코드가 있는 곳
 
