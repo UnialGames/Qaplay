@@ -87,6 +87,7 @@ with qaplay.connect() as game:
 
 - [요구사항](docs/requirements.md)
 - [작업 계획](docs/plan.md)
+- [구조](docs/architecture.md) (UML 도식: 어셈블리, 갈아 끼우는 자리, 흐름)
 - [프로토콜 명세](protocol/README.md)
 - [규칙 파일 명세](docs/rules.md)
 - [버그 리포트](docs/bugs.md)
