@@ -53,7 +53,8 @@ namespace Qaplay.Editor
         internal static void OpenGame() => Show(Page.Game);
         internal static void OpenReports() => Show(Page.Reports);
 
-        static readonly string[] Kinds = { "editor", "pc", "android", "ios" };
+        // 선택지, 기본값, 범위는 러너와 같이 쓰는 SettingsSchema에 있다. 여기에는 보이는 말만 둔다
+        static readonly string[] Kinds = SettingsSchema.TargetKinds;
 
         readonly SheetSetupView m_Sheet = new SheetSetupView();
         readonly IssueSetupView m_IssueSetup = new IssueSetupView();
@@ -398,19 +399,20 @@ namespace Qaplay.Editor
         {
             Title(L("Running", "실행"));
             Dictionary<string, object> run = Part(m_Settings, "run");
-            void Field(string key, string english, string korean, int fallback, string help)
+            void Field(string key, string english, string korean, string help)
             {
-                int now = Number(run, key, fallback);
-                int value = Mathf.Max(0, EditorGUILayout.DelayedIntField(new GUIContent(L(english, korean), help), now));
+                SettingsSchema.Whole range = SettingsSchema.Run[key];
+                int now = Number(run, key, range.Default);
+                int value = range.Clamp(EditorGUILayout.DelayedIntField(new GUIContent(L(english, korean), help), now));
                 if (value != now) Change(json => Section(json, "run")[key] = value);
             }
-            Field("retries", "Reruns of a failed rule", "실패한 규칙 다시 돌리기(회)", 1,
+            Field("retries", "Reruns of a failed rule", "실패한 규칙 다시 돌리기(회)",
                 L("Passing on a rerun is reported as flaky. Crashes, freezes and exceptions are never rerun.", "다시 돌려 통과하면 불안정으로 적습니다. 크래시, 프리징, 예외는 다시 돌리지 않습니다."));
-            Field("freezeSeconds", "Frozen after (seconds)", "프리징으로 보는 시간(초)", 10,
+            Field("freezeSeconds", "Frozen after (seconds)", "프리징으로 보는 시간(초)",
                 L("A game whose frames stop for this long is frozen: the rule fails and the game is started again.", "프레임이 이만큼 멈추면 프리징입니다. 그 규칙은 실패하고 게임을 다시 띄웁니다."));
-            Field("launchSeconds", "Wait for the game to start (seconds)", "게임이 뜨기를 기다리는 시간(초)", 60,
+            Field("launchSeconds", "Wait for the game to start (seconds)", "게임이 뜨기를 기다리는 시간(초)",
                 L("Raise it when the game takes long to start for the first time.", "처음 뜨는 데 오래 걸리는 게임이면 늘립니다."));
-            Field("port", "Port", "포트", 27275,
+            Field("port", "Port", "포트",
                 L("The port the agent in the game listens on. Change it only when another program uses 27275.", "게임 안의 에이전트가 기다리는 포트입니다. 다른 프로그램이 27275를 쓸 때만 바꿉니다."));
         }
 

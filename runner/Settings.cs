@@ -17,7 +17,6 @@ namespace Qaplay.Runner
 
         static readonly string[] TopKeys = { "target", "rules", "run", "reports", "retention", "dashboard", "bugs", "bugReport", "ui", "connect", "explore", "issues", "artifacts", "exceptions", "sheet" };
         static readonly string[] TargetKeys = { "kind", "app", "appArgs", "device", "package" };
-        static readonly string[] Kinds = { "editor", "pc", "android", "ios" };
         // run 아래의 값과, 그것이 대신하는 명령줄 옵션
         static readonly Dictionary<string, string> RunKeys = new Dictionary<string, string>
         {
@@ -75,15 +74,15 @@ namespace Qaplay.Runner
                 foreach (string key in TargetKeys)
                     if (map.TryGetValue(key, out object value) && !(value is string))
                         throw new FormatException("target." + key + " must be text");
-                if (Kind != null && Array.IndexOf(Kinds, Kind) < 0) throw new FormatException("target.kind must be editor, pc, android or ios");
+                if (Kind != null && Array.IndexOf(SettingsSchema.TargetKinds, Kind) < 0) throw new FormatException("target.kind must be " + string.Join(", ", SettingsSchema.TargetKinds));
             }
             if (m_Json.TryGetValue("run", out object run))
             {
                 var map = run as Dictionary<string, object> ?? throw new FormatException("\"run\" must be an object");
                 Known(map, new List<string>(RunKeys.Keys).ToArray(), "run.");
                 foreach (KeyValuePair<string, object> pair in map)
-                    if (!(pair.Value is double number) || number < 0 || number != Math.Floor(number) || number > int.MaxValue)
-                        throw new FormatException("run." + pair.Key + " must be a whole number, 0 or greater");
+                    if (!SettingsSchema.Run[pair.Key].Holds(pair.Value))
+                        throw new FormatException("run." + pair.Key + " must be " + SettingsSchema.Run[pair.Key].Rule);
             }
             foreach (string key in PathKeys.Keys)
                 if (m_Json.TryGetValue(key, out object value) && !(value is string))
@@ -119,11 +118,11 @@ namespace Qaplay.Runner
                 if (map.ContainsKey("token"))
                     throw new FormatException("connect.token does not go in this file (the file is shared): make one with qaplay token new, or set QAPLAY_TOKEN");
                 Known(map, new[] { "from", "host", "port" }, "connect.");
-                if (map.TryGetValue("from", out object from) && !"runner".Equals(from) && !"game".Equals(from))
+                if (map.TryGetValue("from", out object from) && Array.IndexOf(SettingsSchema.ConnectFrom, from as string) < 0)
                     throw new FormatException("connect.from must be runner (the runner connects to the game) or game (the game connects to the runner)");
                 if (map.TryGetValue("host", out object host) && !(host is string address && address.Trim().Length > 0))
                     throw new FormatException("connect.host must be an address: the PC of the runner, as the game reaches it");
-                if (map.TryGetValue("port", out object port) && (!(port is double number) || number != Math.Floor(number) || number < 1 || number > 65535))
+                if (map.TryGetValue("port", out object port) && !SettingsSchema.ConnectPort.Holds(port))
                     throw new FormatException("connect.port must be from 1 to 65535");
             }
             // 자동 탐색: 고르는 방법, 횟수, 절대 누르지 않을 요소
@@ -131,14 +130,11 @@ namespace Qaplay.Runner
             {
                 var map = explore as Dictionary<string, object> ?? throw new FormatException("\"explore\" must be an object");
                 Known(map, new[] { "strategy", "steps", "depth", "replays", "avoid" }, "explore.");
-                if (map.TryGetValue("strategy", out object strategy) && Array.IndexOf(ExploreStrategies.Names, strategy as string) < 0)
-                    throw new FormatException("explore.strategy must be " + string.Join(" or ", ExploreStrategies.Names));
+                if (map.TryGetValue("strategy", out object strategy) && Array.IndexOf(SettingsSchema.ExploreStrategies, strategy as string) < 0)
+                    throw new FormatException("explore.strategy must be " + string.Join(" or ", SettingsSchema.ExploreStrategies));
                 foreach (KeyValuePair<string, string> pair in ExploreKeys)
-                {
-                    int least = pair.Key == "replays" ? 0 : 1;
-                    if (map.TryGetValue(pair.Key, out object value) && (!(value is double number) || number != Math.Floor(number) || number < least || number > int.MaxValue))
-                        throw new FormatException("explore." + pair.Key + " must be a whole number, " + least + " or greater");
-                }
+                    if (map.TryGetValue(pair.Key, out object value) && !SettingsSchema.Explore[pair.Key].Holds(value))
+                        throw new FormatException("explore." + pair.Key + " must be " + SettingsSchema.Explore[pair.Key].Rule);
                 if (map.TryGetValue("avoid", out object avoid))
                 {
                     const string shape = "explore.avoid must be a list of elements never to tap, each by id, name, type or text: [{\"id\": \"shop.pay\"}, {\"text\": \"Log out\"}]";
@@ -372,7 +368,7 @@ namespace Qaplay.Runner
             string uiSystems = settings.m_Json.GetValueOrDefault("ui") is List<object> chosen ? string.Join(", ", chosen) : null;
             values["ui"] = uiSystems;
             Console.WriteLine("ui: " + (uiSystems ?? "(every UI system: ugui, uitk)"));
-            Show("exploreStrategy", "strategy", ExploreStrategies.Default);
+            Show("exploreStrategy", "strategy", SettingsSchema.ExploreStrategies[0]);
             string issues = settings.Issues?.GetValueOrDefault("type") as string;
             values["issues"] = issues;
             Console.WriteLine("issues: " + (issues ?? "(bugs are kept on this PC only)"));

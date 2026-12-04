@@ -9,8 +9,16 @@ namespace Qaplay.Editor
     // 설정 화면의 "리포트를 얼마나 둘지" 부분: 설정 파일의 retention. 러너가 실행할 때마다(그리고 qaplay reports clean이) 이 기한을 넘은 것을 지운다
     sealed partial class QaplaySettingsProvider
     {
-        static readonly string[] RuleResults = { "", "passed", "failed", "flaky" };
-        static readonly string[] RuleKinds = { "", "summary", "screenshot", "log", "data" };
+        // 첫째("")는 "모두"
+        static readonly string[] RuleResults = Prepend(SettingsSchema.RetentionResults), RuleKinds = Prepend(SettingsSchema.RetentionKinds);
+
+        static string[] Prepend(string[] names)
+        {
+            var all = new string[names.Length + 1];
+            all[0] = "";
+            names.CopyTo(all, 1);
+            return all;
+        }
 
         int m_NewResult, m_NewKind, m_NewDays = 365;
         bool m_NewForever;
@@ -22,9 +30,9 @@ namespace Qaplay.Editor
             Hint(L("After every run, what is older than this is removed from the run reports folder. A run marked as kept (in the dashboard or with qaplay reports keep) is never removed.",
                 "실행할 때마다 이 기한이 지난 것을 실행 리포트 폴더에서 지웁니다. 중요 표시를 한 실행(대시보드나 qaplay reports keep)은 지우지 않습니다."));
             Dictionary<string, object> retention = Part(m_Settings, "retention");
-            Days(retention, "summary", L("Summary of a run", "실행의 요약"), 365);
-            Days(retention, "passed", L("Evidence of passed rules (screens, logs)", "통과한 규칙의 증거(화면, 로그)"), 14);
-            Days(retention, "failed", L("Evidence of failed or flaky rules", "실패하거나 불안정한 규칙의 증거"), 90);
+            Days(retention, "summary", L("Summary of a run", "실행의 요약"));
+            Days(retention, "passed", L("Evidence of passed rules (screens, logs)", "통과한 규칙의 증거(화면, 로그)"));
+            Days(retention, "failed", L("Evidence of failed or flaky rules", "실패하거나 불안정한 규칙의 증거"));
 
             // ---- 조건을 붙인 기한: 맞는 것은 위의 기한과 이것 가운데 긴 쪽을 따른다 ----
             EditorGUILayout.Space(2);
@@ -76,8 +84,9 @@ namespace Qaplay.Editor
         }
 
         // 날 수 하나. "영구"를 켜면 forever다
-        void Days(Dictionary<string, object> retention, string key, string label, int fallback)
+        void Days(Dictionary<string, object> retention, string key, string label)
         {
+            int fallback = (int)SettingsSchema.RetentionDays[key];
             object value = retention != null && retention.TryGetValue(key, out object v) ? v : null;
             bool forever = "forever".Equals(value);
             int days = value is double number ? (int)number : fallback;

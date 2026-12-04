@@ -74,7 +74,7 @@ namespace Qaplay.Editor
                 + "USB로 닿지 못하는 기기(원격 기기, 클라우드 기기)는 둘째를 고릅니다: 그러면 게임이 이 PC의 러너에 접속합니다. "
                 + "QA 빌드에는 빌드할 때 들어가므로 바꾼 뒤 다시 빌드합니다."));
             Dictionary<string, object> connect = Part(m_Settings, "connect");
-            int was = Text(connect, "from") == "game" ? 1 : 0;
+            int was = Mathf.Max(0, System.Array.IndexOf(SettingsSchema.ConnectFrom, Text(connect, "from")));
             int now = EditorGUILayout.Popup(L("Direction", "방향"), was, new[]
             {
                 L("The runner connects to the game (default)", "러너가 게임에 접속 (기본)"),
@@ -85,7 +85,7 @@ namespace Qaplay.Editor
                 {
                     // 기본값은 적지 않는다. 적어 둔 주소와 포트는 다시 고를 때를 위해 둔다
                     Dictionary<string, object> section = Section(json, "connect");
-                    if (now == 1) section["from"] = "game";
+                    if (now > 0) section["from"] = SettingsSchema.ConnectFrom[now];
                     else section.Remove("from");
                     if (section.Count == 0) json.Remove("connect");
                 });
@@ -99,9 +99,9 @@ namespace Qaplay.Editor
                      "게임이 이 PC를 찾아오는 주소입니다. 127.0.0.1은 이 PC 안의 게임(에디터, PC 빌드)입니다. Android 에뮬레이터는 10.0.2.2로 이 PC에 닿습니다. "
                      + "네트워크에서 이 PC의 주소: ")
                  + (Addresses().Count == 0 ? L("(none found)", "(찾지 못함)") : string.Join(", ", Addresses())));
-            int port = Number(connect, "port", AgentSettings.RunnerPort);
-            int portNow = Mathf.Clamp(EditorGUILayout.DelayedIntField(new GUIContent(L("Port", "포트"),
-                L("The port the runner waits on. Change it only when another program uses it.", "러너가 기다리는 포트입니다. 다른 프로그램이 쓸 때만 바꿉니다.")), port), 1, 65535);
+            int port = Number(connect, "port", SettingsSchema.ConnectPort.Default);
+            int portNow = SettingsSchema.ConnectPort.Clamp(EditorGUILayout.DelayedIntField(new GUIContent(L("Port", "포트"),
+                L("The port the runner waits on. Change it only when another program uses it.", "러너가 기다리는 포트입니다. 다른 프로그램이 쓸 때만 바꿉니다.")), port));
             if (portNow != port) Change(json => Section(json, "connect")["port"] = portNow);
 
             // 토큰: 이 PC의 사용자 폴더에 둔다(설정 파일에는 넣지 않는다). 러너가 만든다

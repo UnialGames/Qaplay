@@ -28,6 +28,30 @@ namespace Qaplay.Runner
                 Directory.CreateDirectory(Path.Combine(folder, "Assets", "Rules"));
                 string file = Path.Combine(folder, "qaplay.json");
 
+                // 에디터와 같이 쓰는 선택지(SettingsSchema)의 이름마다 러너에 구현이 있고, 설정 파일에 적으면 받아들인다
+                foreach (string name in SettingsSchema.ExploreStrategies)
+                    Check(ExploreStrategies.From(name, 1) != null, "the explore strategy " + name + " of the settings schema is there");
+                for (int n = 0; n < SettingsSchema.TargetKinds.Length; n++)
+                {
+                    string Pick(string[] names) => names[n % names.Length];
+                    File.WriteAllText(file, Json.Write(new Dictionary<string, object>
+                    {
+                        ["target"] = new Dictionary<string, object> { ["kind"] = SettingsSchema.TargetKinds[n] },
+                        ["connect"] = new Dictionary<string, object> { ["from"] = Pick(SettingsSchema.ConnectFrom) },
+                        ["explore"] = new Dictionary<string, object> { ["strategy"] = Pick(SettingsSchema.ExploreStrategies), ["avoid"] = new List<object> { new Dictionary<string, object> { [Pick(SettingsSchema.AvoidBy)] = "x" } } },
+                        ["dashboard"] = new Dictionary<string, object> { ["lang"] = Pick(SettingsSchema.DashboardLanguages), ["trendRuns"] = (double)SettingsSchema.TrendRuns.Most },
+                        ["retention"] = new Dictionary<string, object>
+                        {
+                            ["rules"] = new List<object> { new Dictionary<string, object> { ["when"] = new Dictionary<string, object> { ["result"] = Pick(SettingsSchema.RetentionResults), ["kind"] = Pick(SettingsSchema.RetentionKinds) }, ["days"] = 1.0 } },
+                        },
+                    }));
+                    ProjectSettings.Load(file);
+                }
+                File.WriteAllText(file, "{\"dashboard\": {\"trendRuns\": " + (SettingsSchema.TrendRuns.Most + 1) + "}}");
+                try { ProjectSettings.Load(file); Check(false, "more trend runs than the schema allows are refused"); }
+                catch (UsageException) { }
+                File.Delete(file);
+
                 // 설정이 없으면 모두 기본값이다
                 Args none = With(file, "run");
                 Check(none.Get("app", null) == null && none.Get("device", null) == null && none.Int("retries", 1) == 1 && none.Get("reports", "qaplay-reports") == "qaplay-reports",

@@ -9,9 +9,7 @@ namespace Qaplay.Editor
     // 설정 화면 "1. 게임과 실행"의 "자동 탐색" 부분: 설정의 explore. 러너(qaplay explore)가 읽는다
     sealed partial class QaplaySettingsProvider
     {
-        // 러너의 ExploreStrategies와 같은 이름. 첫째가 기본값이다
-        static readonly string[] ExploreStrategies = { "guided", "random" };
-        static readonly string[] AvoidKinds = { "id", "name", "text", "type" };
+        static readonly string[] ExploreStrategies = SettingsSchema.ExploreStrategies, AvoidKinds = SettingsSchema.AvoidBy;
 
         int m_NewAvoidKind;
         string m_NewAvoidValue = "";
@@ -30,17 +28,18 @@ namespace Qaplay.Editor
                 index, new[] { L("Least tapped first (guided)", "덜 눌러 본 것 먼저 (guided)"), L("Anything (random)", "아무것이나 (random)") });
             if (picked != index) Change(json => Section(json, "explore")["strategy"] = ExploreStrategies[picked]);
 
-            void Field(string key, string english, string korean, int fallback, int least, string help)
+            void Field(string key, string english, string korean, string help)
             {
-                int now = Number(explore, key, fallback);
-                int value = Mathf.Max(least, EditorGUILayout.DelayedIntField(new GUIContent(L(english, korean), help), now));
+                SettingsSchema.Whole range = SettingsSchema.Explore[key];
+                int now = Number(explore, key, range.Default);
+                int value = range.Clamp(EditorGUILayout.DelayedIntField(new GUIContent(L(english, korean), help), now));
                 if (value != now) Change(json => Section(json, "explore")[key] = value);
             }
-            Field("steps", "Taps in one run", "한 번에 누르는 횟수", 200, 1,
+            Field("steps", "Taps in one run", "한 번에 누르는 횟수",
                 L("How many taps qaplay explore makes. Taps that did not land are counted too.", "qaplay explore가 누르는 횟수입니다. 눌리지 않은 시도도 셉니다."));
-            Field("depth", "Start over after (taps)", "처음으로 돌아가는 간격(탭)", 25, 1,
+            Field("depth", "Start over after (taps)", "처음으로 돌아가는 간격(탭)",
                 L("After this many taps without finding anything, the game goes back to the first state. It keeps the paths short.", "이만큼 누르고도 찾지 못하면 게임을 처음 상태로 되돌립니다. 경로가 길어지지 않게 합니다."));
-            Field("replays", "Replays to confirm and shorten", "확인하고 줄일 때 다시 돌리는 횟수", 30, 0,
+            Field("replays", "Replays to confirm and shorten", "확인하고 줄일 때 다시 돌리는 횟수",
                 L("At most this many replays for each finding. 0 saves the path as it was found, and registers no bug.", "찾은 것 하나에 다시 돌리는 횟수의 한도입니다. 0이면 찾은 그대로 남기고 버그로 올리지 않습니다."));
 
             EditorGUILayout.Space(4);

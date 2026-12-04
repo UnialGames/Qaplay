@@ -99,7 +99,7 @@ namespace Qaplay.Editor
             Hint(L("A page in your browser with the kept runs: results over time, the failed screens, and how the measurements change. It runs on this PC only.",
                 "보관된 실행을 브라우저로 봅니다: 결과의 흐름, 실패한 화면, 측정값의 추이. 이 PC에서만 열립니다."));
             Dictionary<string, object> dashboard = Part(m_Settings, "dashboard");
-            int port = Number(dashboard, "port", 27280);
+            int port = Number(dashboard, "port", SettingsSchema.DashboardPortRange.Default);
 
             using (new EditorGUILayout.HorizontalScope())
             {
@@ -115,17 +115,17 @@ namespace Qaplay.Editor
             }
             if (m_DashboardNote != null) EditorGUILayout.HelpBox(m_DashboardNote, MessageType.Warning);
 
-            string[] languages = { "auto", "en", "ko" };
+            string[] languages = SettingsSchema.DashboardLanguages;
             string language = Text(dashboard, "lang");
             int index = Mathf.Max(0, Array.IndexOf(languages, language.Length == 0 ? "auto" : language));
             int picked = EditorGUILayout.Popup(L("Language of the page", "화면의 언어"), index, new[] { L("Same as the browser", "브라우저와 같게"), "English", "한국어" });
             if (picked != index) Change(json => Section(json, "dashboard")["lang"] = languages[picked]);
 
-            int runs = Number(dashboard, "trendRuns", 50);
-            int runsNow = Mathf.Max(1, EditorGUILayout.DelayedIntField(new GUIContent(L("Runs in the trends", "추이에 쓰는 최근 실행 수")), runs));
+            int runs = Number(dashboard, "trendRuns", SettingsSchema.TrendRuns.Default);
+            int runsNow = SettingsSchema.TrendRuns.Clamp(EditorGUILayout.DelayedIntField(new GUIContent(L("Runs in the trends", "추이에 쓰는 최근 실행 수")), runs));
             if (runsNow != runs) Change(json => Section(json, "dashboard")["trendRuns"] = runsNow);
 
-            int portNow = Mathf.Clamp(EditorGUILayout.DelayedIntField(new GUIContent(L("Port", "포트"), L("Change it only when another program uses 27280.", "다른 프로그램이 27280을 쓸 때만 바꿉니다.")), port), 1, 65535);
+            int portNow = SettingsSchema.DashboardPortRange.Clamp(EditorGUILayout.DelayedIntField(new GUIContent(L("Port", "포트"), L("Change it only when another program uses 27280.", "다른 프로그램이 27280을 쓸 때만 바꿉니다.")), port));
             if (portNow != port) Change(json => Section(json, "dashboard")["port"] = portNow);
 
             // 추이로 그리는 측정값. 적지 않았으면 전부다

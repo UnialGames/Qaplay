@@ -137,7 +137,11 @@ namespace Qaplay.Runner
     /// <summary>옵션의 기본값. 값을 읽는 곳, 사용법, settings가 보여 주는 곳이 같은 상수를 쓴다.</summary>
     static class Defaults
     {
-        public const int Retries = 1, LaunchSeconds = 60, FreezeSeconds = 10, MeasureSeconds = 5;
-        public const string Artifacts = "qaplay-artifacts", ConnectFrom = "runner", Platform = "android";
+        // 설정 파일에도 있는 값의 기본은 SettingsSchema에 있다(에디터와 같이 쓴다)
+        public static readonly int Retries = SettingsSchema.Run["retries"].Default, LaunchSeconds = SettingsSchema.Run["launchSeconds"].Default,
+            FreezeSeconds = SettingsSchema.Run["freezeSeconds"].Default;
+        public static readonly string ConnectFrom = SettingsSchema.ConnectFrom[0];
+        public const int MeasureSeconds = 5;
+        public const string Artifacts = "qaplay-artifacts", Platform = "android";
     }
 }

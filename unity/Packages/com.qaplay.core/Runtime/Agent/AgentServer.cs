@@ -21,7 +21,7 @@ namespace Qaplay.Agent
     // 연결은 한 번에 하나만 쓴다. 다음 연결은 지금 연결이 끊긴 뒤에 얻는다.
     public sealed class AgentServer : MonoBehaviour
     {
-        public const int DefaultPort = 27275;
+        public const int DefaultPort = SettingsSchema.AgentPort;
         const int MaxFrameBytes = 16 * 1024 * 1024;
 
         /// <summary>기다리는 포트(Start에 0을 넘기면 운영체제가 고른 번호), 또는 접속하는 러너의 포트.</summary>

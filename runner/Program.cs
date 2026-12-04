@@ -12,7 +12,7 @@ namespace Qaplay.Runner
 {
     static class Program
     {
-        public const int AgentPort = 27275;   // 게임 안의 에이전트가 기다리는 포트
+        public const int AgentPort = SettingsSchema.AgentPort;   // 게임 안의 에이전트가 기다리는 포트
         public const int RelayPort = 27276;   // serve가 Python 스크립트에 여는 포트
 
         static readonly string Usage =

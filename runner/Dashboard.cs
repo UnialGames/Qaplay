@@ -15,7 +15,7 @@ namespace Qaplay.Runner
     /// </summary>
     static class Dashboard
     {
-        public const int DefaultPort = 27280;
+        public const int DefaultPort = SettingsSchema.DashboardPort;
 
         // 추이로 그릴 수 있는 측정값: 규칙 결과의 어느 묶음의 어느 값인지와 단위. 무엇을 그릴지는 설정(dashboard.metrics)에서 고른다
         public static readonly string[][] Metrics =
@@ -259,12 +259,11 @@ namespace Qaplay.Runner
     sealed class DashboardView
     {
         public static readonly string[] Keys = { "port", "lang", "trendRuns", "metrics" };
-        static readonly string[] Languages = { "auto", "en", "ko" };
 
         /// <summary>화면의 언어: auto(브라우저를 따른다), en, ko.</summary>
         public string Language = "auto";
         /// <summary>추이에 쓰는 최근 실행의 수.</summary>
-        public int TrendRuns = 50;
+        public int TrendRuns = SettingsSchema.TrendRuns.Default;
         /// <summary>추이로 그리는 측정값(frames.averageMs 등). 기본은 전부.</summary>
         public readonly List<string> Metrics = All();
 
@@ -281,15 +280,15 @@ namespace Qaplay.Runner
                 switch (pair.Key)
                 {
                     case "port":
-                        if (!(pair.Value is double port) || port < 1 || port > 65535 || port != Math.Floor(port)) throw new FormatException("dashboard.port must be a port number (1-65535)");
+                        if (!SettingsSchema.DashboardPortRange.Holds(pair.Value)) throw new FormatException("dashboard.port must be a port number (1-65535)");
                         break;
                     case "lang":
-                        if (!(pair.Value is string language) || Array.IndexOf(Languages, language) < 0) throw new FormatException("dashboard.lang must be auto, en or ko");
+                        if (!(pair.Value is string language) || Array.IndexOf(SettingsSchema.DashboardLanguages, language) < 0) throw new FormatException("dashboard.lang must be auto, en or ko");
                         view.Language = language;
                         break;
                     case "trendRuns":
-                        if (!(pair.Value is double runs) || runs < 1 || runs != Math.Floor(runs) || runs > 100000) throw new FormatException("dashboard.trendRuns must be a whole number, 1 or more");
-                        view.TrendRuns = (int)runs;
+                        if (!SettingsSchema.TrendRuns.Holds(pair.Value)) throw new FormatException("dashboard.trendRuns must be " + SettingsSchema.TrendRuns.Rule);
+                        view.TrendRuns = Convert.ToInt32(pair.Value);
                         break;
                     case "metrics":
                         view.Metrics.Clear();

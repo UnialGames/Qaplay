@@ -19,7 +19,7 @@ namespace Qaplay
         public static readonly string[] Keys = { "bugReport", "ui", "connect" };
 
         /// <summary>게임이 러너에 접속하는 방식에서 러너가 기다리는 포트의 기본값.</summary>
-        public const int RunnerPort = 27277;
+        public const int RunnerPort = SettingsSchema.RunnerPort;
 
         static Dictionary<string, object> s_Json;
         static bool s_Read;

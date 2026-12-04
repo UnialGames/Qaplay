@@ -227,11 +227,10 @@ namespace Qaplay.Runner
     {
         public static readonly string[] Names = { "summary", "passed", "failed" };
         static readonly string[] Conditions = { "result", "kind", "tc", "build", "device" };
-        static readonly string[] Results = { "passed", "failed", "flaky" };
-        static readonly string[] Kinds = { "summary", "screenshot", "log", "data" };
+        static readonly string[] Results = SettingsSchema.RetentionResults, Kinds = SettingsSchema.RetentionKinds;
 
         readonly ProjectSettings m_Settings;
-        readonly Dictionary<string, double> m_Days = new Dictionary<string, double> { ["summary"] = 365, ["passed"] = 14, ["failed"] = 90 };
+        readonly Dictionary<string, double> m_Days = new Dictionary<string, double>(SettingsSchema.RetentionDays);
         readonly List<object> m_Rules = new List<object>();
 
         Retention(ProjectSettings settings)

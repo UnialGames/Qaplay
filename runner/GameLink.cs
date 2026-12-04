@@ -19,7 +19,7 @@ namespace Qaplay.Runner
     abstract class GameLink
     {
         /// <summary>게임이 접속해 오는 방식에서 러너가 기다리는 포트의 기본값.</summary>
-        public const int ListenPort = 27277;
+        public const int ListenPort = SettingsSchema.RunnerPort;
 
         public abstract int Port { get; }
 

@@ -121,17 +121,14 @@ namespace Qaplay.Runner
 
     static class ExploreStrategies
     {
-        // 기본은 guided다: 샘플 게임에서 심어 둔 문제 셋을 모두 찾기까지 무작위의 절반쯤 눌렀다(docs/plan.md 11단계 조각 3)
-        public const string Default = "guided";
-        public static readonly string[] Names = { "guided", "random" };
-
+        // 이름과 기본값은 SettingsSchema.ExploreStrategies에 있다(에디터와 같이 쓴다). 이름마다 여기에 구현이 있는지 자체 검사가 본다
         public static IExploreStrategy From(string name, int seed)
         {
             switch (name)
             {
                 case "random": return new RandomStrategy(seed);
                 case "guided": return new GuidedStrategy(seed);
-                default: throw new UsageException("--strategy must be " + string.Join(" or ", Names));
+                default: throw new UsageException("--strategy must be " + string.Join(" or ", SettingsSchema.ExploreStrategies));
             }
         }
     }
@@ -208,13 +205,13 @@ namespace Qaplay.Runner
                     });
                 }
             m_Args = args;
-            m_Steps = args.Int("steps", 200);
-            m_Depth = args.Int("depth", 25);
-            m_Replays = args.Int("replays", 30);
+            m_Steps = args.Int("steps", SettingsSchema.Explore["steps"].Default);
+            m_Depth = args.Int("depth", SettingsSchema.Explore["depth"].Default);
+            m_Replays = args.Int("replays", SettingsSchema.Explore["replays"].Default);
             if (m_Steps < 1 || m_Depth < 1) throw new UsageException("--steps and --depth must be 1 or greater");
             // 시드를 주지 않으면 하나 정하고 알린다: 같은 시드로 다시 돌리면 같은 것을 누른다
             m_Seed = args.Given("seed") ? args.Int("seed", 0) : Environment.TickCount & 0xffff;
-            m_Strategy = ExploreStrategies.From(args.Get("strategy", ExploreStrategies.Default), m_Seed);
+            m_Strategy = ExploreStrategies.From(args.Get("strategy", SettingsSchema.ExploreStrategies[0]), m_Seed);
             m_Folder = Path.GetFullPath(args.Get("out", DefaultFolder));
             m_Bugs = BugStore.ForAutoReports(args);
             m_Target = GameTarget.From(args, GameLink.From(args), () => Program.Connect(args, m_Target, true));
