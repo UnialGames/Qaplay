@@ -40,6 +40,8 @@ namespace Qaplay.Editor
         readonly Process m_Process;
         readonly ConcurrentQueue<string> m_Incoming = new ConcurrentQueue<string>();
         readonly StringBuilder m_Stdout = new StringBuilder();
+        // 출력과 오류 통로의 끝이 왔다(Data가 null). 프로세스가 끝났어도 남은 줄이 아직 오는 중일 수 있다
+        readonly System.Threading.ManualResetEventSlim m_StdoutEnded = new System.Threading.ManualResetEventSlim(), m_StderrEnded = new System.Threading.ManualResetEventSlim();
         DateTime m_StopAt;
         bool m_Locked;
 
@@ -76,11 +78,13 @@ namespace Qaplay.Editor
             {
                 run.m_Process.OutputDataReceived += (_, line) =>
                 {
-                    if (line.Data != null) lock (run.m_Stdout) run.m_Stdout.AppendLine(line.Data);
+                    if (line.Data == null) run.m_StdoutEnded.Set();
+                    else lock (run.m_Stdout) run.m_Stdout.AppendLine(line.Data);
                 };
                 run.m_Process.ErrorDataReceived += (_, line) =>
                 {
-                    if (line.Data != null) run.m_Incoming.Enqueue(line.Data);
+                    if (line.Data == null) run.m_StderrEnded.Set();
+                    else run.m_Incoming.Enqueue(line.Data);
                 };
                 run.m_Process.Start();
                 run.m_Process.BeginOutputReadLine();
@@ -140,7 +144,9 @@ namespace Qaplay.Editor
             }
             if (Running && m_Process.HasExited)
             {
-                m_Process.WaitForExit(3000); // 남은 출력을 받는다. 러너가 띄운 다른 프로그램이 출력 통로를 쥐고 있어도 끝이 있게
+                // 남은 출력을 받는다. 러너가 띄운 다른 프로그램이 출력 통로를 쥐고 있으면 끝이 오지 않으니 3초까지만 기다린다
+                m_StdoutEnded.Wait(3000);
+                m_StderrEnded.Wait(3000);
                 while (m_Incoming.TryDequeue(out string line)) Lines.Add(line);
                 string output;
                 lock (m_Stdout) output = m_Stdout.ToString().Trim();

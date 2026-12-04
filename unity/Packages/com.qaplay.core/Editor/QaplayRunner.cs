@@ -170,8 +170,19 @@ namespace Qaplay.Editor
                 {
                     var output = new StringBuilder();
                     var error = new StringBuilder();
-                    process.OutputDataReceived += (sender, line) => { if (line.Data != null) lock (output) output.AppendLine(line.Data); };
-                    process.ErrorDataReceived += (sender, line) => { if (line.Data != null) lock (error) error.AppendLine(line.Data); };
+                    // 출력의 끝(Data가 null)이 오면 알린다. 프로세스가 끝났어도 남은 줄이 아직 오는 중일 수 있다
+                    using var outputEnded = new System.Threading.ManualResetEventSlim();
+                    using var errorEnded = new System.Threading.ManualResetEventSlim();
+                    process.OutputDataReceived += (sender, line) =>
+                    {
+                        if (line.Data == null) outputEnded.Set();
+                        else lock (output) output.AppendLine(line.Data);
+                    };
+                    process.ErrorDataReceived += (sender, line) =>
+                    {
+                        if (line.Data == null) errorEnded.Set();
+                        else lock (error) error.AppendLine(line.Data);
+                    };
                     process.BeginOutputReadLine();
                     process.BeginErrorReadLine();
                     if (input != null) process.StandardInput.WriteLine(input);
@@ -184,7 +195,9 @@ namespace Qaplay.Editor
                         result.error = "the runner did not finish in 60 seconds";
                         return result;
                     }
-                    process.WaitForExit(2000); // 남은 출력을 받는다
+                    // 남은 출력을 받는다. 러너가 띄운 다른 프로그램이 출력 통로를 쥐고 있으면 끝이 오지 않으니 2초까지만 기다린다
+                    outputEnded.Wait(2000);
+                    errorEnded.Wait(2000);
                     result.code = process.ExitCode;
                     lock (output) result.output = output.ToString().Trim();
                     lock (error) result.error = error.ToString().Trim();
