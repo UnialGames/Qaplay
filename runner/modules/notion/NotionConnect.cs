@@ -85,7 +85,8 @@ namespace Qaplay.Runner
                 step.button = step.buttonLabel = null;
                 if (sources.Count == 0)
                 {
-                    step.text = request.T("This token sees no database. Make one in Notion for the bugs (with a Status property); with a team connection's token, add the connection to it.",
+                    // 놓치지 않게 글이 아니라 문제(빨간 상자)로
+                    page.problem = request.T("This token sees no database. Make one in Notion for the bugs (with a Status property); with a team connection's token, add the connection to it.",
                         "이 토큰이 보는 데이터베이스가 없습니다. 버그를 모을 데이터베이스를 Notion에 만드세요(상태 속성을 넣어서). 팀 연결의 토큰이면 그 데이터베이스에 연결을 더합니다.");
                     step.button = "databases";
                     step.buttonLabel = request.T("Read again", "다시 불러오기");
@@ -105,8 +106,9 @@ namespace Qaplay.Runner
             sourceField.choices = sources.ConvertAll(one => (one.id, one.title));
             if (statuses.Count == 0)
             {
-                step.text = request.T("This database has no Status property. Add one in Notion (property type Status), then read the databases again.",
-                    "이 데이터베이스에는 상태 속성이 없습니다. Notion에서 상태(Status) 형식의 속성을 하나 더한 뒤 다시 불러오세요.");
+                // 새로 만든 데이터베이스는 제목 속성뿐이라 처음 잇는 사람이 대개 여기서 걸린다: 놓치지 않게 문제(빨간 상자)로
+                page.problem = request.T("This database has no Status property, so it cannot be connected yet. In Notion, open the database, add a property of type Status (+ next to the columns), then press Read again.",
+                    "이 데이터베이스에는 상태 속성이 없어 아직 이을 수 없습니다. Notion에서 그 데이터베이스의 열 옆 +를 눌러 상태(Status) 형식의 속성을 더한 뒤 \"다시 불러오기\"를 누르세요.");
                 step.button = "databases";
                 step.buttonLabel = request.T("Read again", "다시 불러오기");
                 return page;
@@ -187,7 +189,7 @@ namespace Qaplay.Runner
         {
             page.url = issues.GetValueOrDefault("url") as string;
             page.connected = request.T("Bugs go to Notion: ", "버그가 Notion으로 올라갑니다: ") + (issues.GetValueOrDefault("title") ?? issues.GetValueOrDefault("dataSource"))
-                             + "  (" + request.T("status ", "상태 ") + issues.GetValueOrDefault("status") + ")";
+                             + "  (" + request.T("status property ", "상태 속성 ") + issues.GetValueOrDefault("status") + ")";
         }
     }
 }

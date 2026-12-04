@@ -228,13 +228,13 @@ namespace Qaplay.Runner
                       && step.fields[1].value == "Status" && step.button == "connect", "every page of the databases is read, the first picked with its Status");
                 page = Ask("", "dataSource", "ds-plain");
                 step = page.steps[1];
-                Check(step.fields.Count == 1 && step.text.Contains("상태 속성이 없습니다") && step.button == "databases", "a database without a status property says to add one");
+                Check(step.fields.Count == 1 && page.problem.Contains("상태 속성이 없어") && step.button == "databases" && step.buttonLabel == "다시 불러오기", "a database without a status property says, as a problem, to add one");
                 page = Ask("connect", "dataSource", "ds-bugs", "status", "Status");
                 ProjectSettings settings = ProjectSettings.Load(settingsFile);
                 Check(page.finished && page.url == "https://www.notion.so/qa-bugs" && "notion".Equals(settings.Issues["type"]) && "ds-bugs".Equals(settings.Issues["dataSource"])
                       && "Status".Equals(settings.Issues["status"]) && !File.ReadAllText(settingsFile).Contains(Token), "connect writes the database and status, never the token");
                 page = Ask("");
-                Check(page.connected == "버그가 Notion으로 올라갑니다: QA 버그  (상태 Status)", "a connected Notion is described");
+                Check(page.connected == "버그가 Notion으로 올라갑니다: QA 버그  (상태 속성 Status)", "a connected Notion is described");
 
                 var tracker = new NotionTracker(notion);
                 try { tracker.Check(D("type", "notion", "status", "Status")); Check(false, "a tracker without a data source is refused"); }
