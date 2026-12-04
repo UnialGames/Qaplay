@@ -1,7 +1,7 @@
 """배포용 러너 묶음을 만든다: dist/qaplay-runner-<rid>.zip 과 그 체크섬(.sha256).
 
     python scripts/publish_runner.py win-x64            # win-x64, osx-arm64, osx-x64, linux-x64
-    python scripts/publish_runner.py win-x64 --tag v0.2.0
+    python scripts/publish_runner.py win-x64 --tag v0.3.0
 
 묶음에는 .NET이 들어 있다(받은 사람이 .NET을 설치하지 않아도 된다). 모듈(xlsx, google, jira, notion)도 함께 넣는다.
 릴리스 워크플로(.github/workflows/release.yml)와 사람이 같은 스크립트를 쓴다. Unity의 "러너 설치" 버튼이 이 묶음을 받아 푼다.

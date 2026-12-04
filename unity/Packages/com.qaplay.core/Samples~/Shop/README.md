@@ -8,7 +8,7 @@ qaplay가 무엇을 하는지 바로 해 볼 수 있는 작은 화면이다. 씬
 2. 규칙을 돌린다. 이 폴더의 위치는 프로젝트마다 다르다(가져온 샘플은 `Assets/Samples/qaplay Core/버전/Sample shop`).
 
    ```
-   qaplay run "Assets/Samples/qaplay Core/0.2.0/Sample shop/Rules"
+   qaplay run "Assets/Samples/qaplay Core/0.3.0/Sample shop/Rules"
    ```
 
    러너의 위치는 Project Settings > qaplay 맨 위에 나온다.

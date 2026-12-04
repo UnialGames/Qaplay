@@ -21,7 +21,7 @@ namespace Qaplay.Editor
         /// <summary>이 패키지가 샘플을 갖고 있는지(패키지를 설치한 프로젝트면 늘 그렇다).</summary>
         public static bool Available => Find() != null;
 
-        /// <summary>가져온 샘플의 폴더(프로젝트 폴더 기준, 예: Assets/Samples/qaplay Core/0.2.0/Sample shop). 가져오지 않았으면 null.</summary>
+        /// <summary>가져온 샘플의 폴더(프로젝트 폴더 기준, 예: Assets/Samples/qaplay Core/0.3.0/Sample shop). 가져오지 않았으면 null.</summary>
         public static string Imported
         {
             get
