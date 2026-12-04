@@ -140,6 +140,7 @@ Unity의 **Project Settings > qaplay**의 "버그를 올릴 곳"에서 Jira를 �
 - 토큰은 이 PC의 사용자 폴더(`.qaplay/jira.json`, `QAPLAY_HOME`으로 바꾼다)에만 두고 프로젝트와 설정 파일에는 넣지 않는다. 로그인은 PC마다 한 번, 토큰이 만료되면 다시 한다
 - 설정 파일에는 어디로 보내는지만 들어간다: `"issues": { "type": "jira", "site": "https://your-team.atlassian.net", "project": "QA", "issueType": "Bug" }`
 - 범위가 있는 토큰(Create API token with scopes)은 Jira 사이트 주소로는 로그인되지 않는다(Atlassian의 게이트웨이 주소를 거쳐야 한다). 범위 없는 토큰을 쓴다
+- 이 단계들은 Jira 모듈이 낸다. 설정 화면은 `qaplay connect jira`로 러너에게 다음 단계를 묻고 받은 대로 그린다(패키지에는 Jira 전용 화면 코드가 없다). 칸의 답은 표준 입력으로만 넘기고, 토큰은 보낸 뒤 화면에서 지운다
 - Unity 없이: `qaplay bugs jira login --site 사이트 --email 이메일`(토큰은 물어서 받고 화면에 보이지 않는다), `qaplay bugs jira projects --site 사이트`, `qaplay bugs jira connect --site 사이트 --project QA`
 - CI(빌드 서버): 로그인 대신 환경 변수 `QAPLAY_JIRA_EMAIL`과 `QAPLAY_JIRA_TOKEN`을 준다(GitHub Actions라면 저장소의 Secrets에 넣는다)
 

@@ -97,6 +97,37 @@ namespace Qaplay.EditorTests
         }
 
         [Test]
+        public void Connect_SendsTheAnswersOnStdinAndForgetsTheSecret()
+        {
+            // 가짜 러너: 표준 입력의 한 줄과 명령줄을 적어 두고, 미리 둔 화면을 낸다
+            File.WriteAllText(Path.Combine(m_Folder, "page.json"),
+                "{\"done\": \"ok\", \"steps\": [{\"title\": \"2. Log in\", \"button\": \"login\", \"buttonLabel\": \"Log in\", "
+                + "\"fields\": [{\"key\": \"email\", \"value\": \"qa@example.com\"}, {\"key\": \"token\", \"secret\": true, \"value\": null}]}]}");
+            string runner = FakeRunner("set /p line=\n>\"%~dp0input.txt\" echo %line%\n>\"%~dp0args.txt\" echo %*\ntype \"%~dp0page.json\"\nexit /b 0\n");
+            string chosen = QaplayRunner.Chosen;
+            try
+            {
+                QaplayRunner.Chosen = runner;
+                var view = new ConnectView("fake");
+                view.Ask("", "qaplay.json");
+                Assert.AreEqual("qa@example.com", view.Answer("email"), "the field values come from the runner");
+                view.SetAnswer("token", "secret-123");
+                view.Ask("login", "qaplay.json");
+                string input = File.ReadAllText(Path.Combine(m_Folder, "input.txt")), args = File.ReadAllText(Path.Combine(m_Folder, "args.txt"));
+                StringAssert.Contains("login", input);
+                StringAssert.Contains("secret-123", input);
+                StringAssert.Contains("connect fake --settings qaplay.json", args);
+                StringAssert.DoesNotContain("secret-123", args, "the secret never goes on the command line");
+                Assert.IsNull(view.Answer("token"), "the secret is forgotten once sent");
+                Assert.AreEqual("ok", view.Done);
+            }
+            finally
+            {
+                QaplayRunner.Chosen = chosen;
+            }
+        }
+
+        [Test]
         public void Scripts_AreMadeAndToldApartByVersionAndRunner()
         {
             Assert.AreEqual(QaplayScripts.State.Missing, QaplayScripts.Check(m_Folder, @"C:\q\qaplay.exe", "1.0.0"));

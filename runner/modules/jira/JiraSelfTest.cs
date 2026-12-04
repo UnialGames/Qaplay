@@ -190,6 +190,40 @@ namespace Qaplay.Runner
                     return all.ToArray();
                 }
 
+                // ---- 연동 화면(qaplay connect jira): 사이트, 로그인, 프로젝트, 연결 ----
+                Environment.SetEnvironmentVariable("QAPLAY_HOME", Path.Combine(folder, "flow-home"));
+                var flow = new JiraConnect(jira);
+                string flowFile = Path.Combine(folder, "flow.json");
+                ConnectPage Ask(string action, params string[] answers)
+                {
+                    var request = new ConnectRequest { action = action, settings = ProjectSettings.Load(flowFile), korean = true };
+                    for (int i = 0; i < answers.Length; i += 2) request.answers[answers[i]] = answers[i + 1];
+                    return flow.Next(request);
+                }
+                ConnectPage page = Ask("");
+                Check(page.steps.Count == 1 && page.steps[0].fields[0].key == "site" && page.steps[0].fields[0].ask && page.connected == null, "the screen starts with the site");
+                page = Ask("", "site", "qa-team.atlassian.net");
+                ConnectStep loginStep = page.steps[1];
+                Check(page.steps.Count == 2 && loginStep.button == "login" && loginStep.link == JiraLogin.TokenPage && loginStep.fields.Exists(field => field.key == "token" && field.secret),
+                    "then the login, with the token page and a secret field");
+                page = Ask("login", "site", "qa-team.atlassian.net", "email", Email, "token", "wrong-token");
+                Check(page.problem != null && page.problem.StartsWith("로그인하지 못했습니다") && !File.Exists(JiraLogin.DefaultFile) && page.steps.Count == 2, "a wrong token is told and not kept");
+                page = Ask("login", "site", "qa-team.atlassian.net", "email", Email, "token", Token);
+                Check(page.problem == null && page.done == "로그인했습니다: QA Runner" && page.steps.Count == 3 && page.steps[1].button == "relogin" && page.steps[2].button == "projects",
+                    "a good token logs in, and the project step asks to read the projects");
+                Check(!Json.Write(page.Data()).Contains(Token), "the token never goes back to the screen");
+                page = Ask("projects", "site", Site);
+                ConnectStep projectStep = page.steps[2];
+                Check(projectStep.fields.Count == 2 && projectStep.fields[0].value == "QA" && projectStep.fields[0].choices.Count == 1 && projectStep.fields[1].value == "Bug"
+                      && projectStep.fields[1].choices.Count == 2 && projectStep.button == "connect", "the projects are read, the first one and its Bug picked, sub-tasks left out");
+                page = Ask("connect", "site", Site, "project", "QA", "issueType", "Task");
+                ProjectSettings flowSettings = ProjectSettings.Load(flowFile);
+                Check(page.done != null && page.finished && page.url == Site + "/browse/QA" && "Task".Equals(flowSettings.Issues["issueType"]) && "QA".Equals(flowSettings.Issues["project"])
+                      && !File.ReadAllText(flowFile).Contains(Token), "connect writes the site, project and type, never the token");
+                page = Ask("");
+                Check(page.connected == "버그가 Jira로 올라갑니다: " + Site + "  프로젝트 QA  (Task)" && page.steps[0].fields[0].value == Site, "a connected Jira is described, its site filled in");
+                Environment.SetEnvironmentVariable("QAPLAY_HOME", Path.Combine(folder, "home"));
+
                 // ---- 로그인: 안 되는 토큰은 넣어 두지 않는다 ----
                 Environment.SetEnvironmentVariable("QAPLAY_JIRA_TOKEN", "wrong-token");
                 Check(Quiet(() => Run(command, With("bugs", "jira", "login", "--site", "qa-team.atlassian.net", "--email", Email))) == 1 && !File.Exists(JiraLogin.DefaultFile),

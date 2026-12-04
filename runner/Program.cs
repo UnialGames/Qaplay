@@ -30,6 +30,8 @@ namespace Qaplay.Runner
             "  qaplay settings                      show the values in use, where each came from, and what is wrong (exit code 1 if anything)\n" +
             "  qaplay modules                       the modules next to the runner (modules/NAME) and what each adds (Excel file and\n" +
             "                                       Google Sheets sheets); exit code 1 if one cannot be loaded\n" +
+            "  qaplay connect [TYPE] --json         the connection screens of the modules (Unity's settings draw them): the next step of\n" +
+            "                                       TYPE for the answers given as one JSON line on stdin ({\"action\": ..., \"answers\": {...}})\n" +
             "  qaplay dashboard [--listen PORT]     show the runs kept in --reports DIR in a browser; stays up until Ctrl+C (default port 27280)\n" +
             "      [--listen ADDRESS:PORT]          accept other PCs too, for example 0.0.0.0:27280 (there is no login)\n" +
             "  qaplay check <rule.yaml>             check the selectors against the current screen without running\n" +
@@ -121,7 +123,8 @@ namespace Qaplay.Runner
 
                 // 조립 지점: 프로젝트 설정, 설치된 모듈, 쓸 수 있는 시트의 종류를 여기서 한 번 만들어 필요한 명령에 넘긴다
                 ProjectSettings settings = ProjectSettings.Load(args);
-                bool creates = args.Command == "tc" && args.Paths.Count > 0 && args.Paths[0] == "init";
+                // 설정 파일을 처음 만들 수 있는 명령: 시트 준비, 연동 화면
+                bool creates = args.Command == "tc" && args.Paths.Count > 0 && args.Paths[0] == "init" || args.Command == "connect";
                 if (args.Given("settings") && !settings.Exists && !creates) throw new UsageException("no such settings file: " + settings.File);
                 settings.ApplyTo(args);
                 Modules modules = Modules.Load();
@@ -133,7 +136,7 @@ namespace Qaplay.Runner
                 args.Check(options);
                 if (args.Json)
                 {
-                    string[] json = { "run", "check", "dump", "values", "tc", "reports", "layout", "exceptions", "mocks", "memory", "frames", "device", "devices", "settings", "modules", "bugs", "token", "explore" };
+                    string[] json = { "run", "check", "dump", "values", "tc", "reports", "layout", "exceptions", "mocks", "memory", "frames", "device", "devices", "settings", "modules", "bugs", "token", "explore", "connect" };
                     if (Array.IndexOf(json, args.Command) < 0)
                         throw new UsageException("--json is supported by " + string.Join(", ", json, 0, json.Length - 1) + " and " + json[json.Length - 1]);
                     // 기계가 읽는 결과만 표준 출력으로 내보낸다. 사람이 읽는 줄은 모두 표준 오류로 간다
@@ -149,6 +152,7 @@ namespace Qaplay.Runner
                     case "values": return Values(args);
                     case "tc": return TcCommands.Run(args, settings, sheets, modules);
                     case "modules": return Modules.Command(args, modules, sheets);
+                    case "connect": return ConnectCommand.Run(args, settings, modules);
                     case "reports": return ReportCommands.Run(args, settings);
                     case "dashboard": return Dashboard.Run(args, settings);
                     case "layout": return Layout(args);

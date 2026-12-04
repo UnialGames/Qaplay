@@ -186,6 +186,7 @@ namespace Qaplay.Runner
             List<ISheetProvider> fromModules = modules.Create<ISheetProvider>();
             List<IModuleCommand> commands = modules.Create<IModuleCommand>();
             List<IIssueTracker> trackers = modules.Create<IIssueTracker>();
+            List<IConnectFlow> flows = modules.Create<IConnectFlow>();
             bool broken = false;
             foreach (Module module in modules.All)
             {
@@ -196,6 +197,8 @@ namespace Qaplay.Runner
                     if (tracker.GetType().Assembly == module.assembly) provides.Add("issues " + tracker.Type);
                 foreach (IModuleCommand command in commands)
                     if (command.GetType().Assembly == module.assembly) provides.Add("command " + command.Group + " " + command.Name);
+                foreach (IConnectFlow flow in flows)
+                    if (flow.GetType().Assembly == module.assembly) provides.Add("connect " + flow.Type);
                 broken |= module.problem != null;
                 Console.WriteLine(module.name + ": " + (module.problem ?? string.Join(", ", provides)));
                 list.Add(new Dictionary<string, object> { ["name"] = module.name, ["file"] = module.file, ["provides"] = provides, ["problem"] = module.problem });
@@ -206,7 +209,7 @@ namespace Qaplay.Runner
             Console.WriteLine("sheet types: " + string.Join(", ", types));
             List<string> issueTypes = trackers.ConvertAll(tracker => tracker.Type);
             Console.WriteLine("issue trackers: " + (issueTypes.Count == 0 ? "(none: bugs are kept on this PC only)" : string.Join(", ", issueTypes)));
-            if (args.Json) Program.PrintJson(new Dictionary<string, object> { ["folder"] = modules.Folder, ["modules"] = list, ["sheets"] = types, ["issues"] = issueTypes });
+            if (args.Json) Program.PrintJson(new Dictionary<string, object> { ["folder"] = modules.Folder, ["modules"] = list, ["sheets"] = types, ["issues"] = issueTypes, ["connect"] = ConnectCommand.Flows(flows) });
             return broken ? 1 : 0;
         }
     }

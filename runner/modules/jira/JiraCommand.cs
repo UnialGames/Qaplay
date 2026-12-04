@@ -105,10 +105,7 @@ namespace Qaplay.Runner
             if (string.IsNullOrEmpty(token)) throw new UsageException("no API token was given: make one at " + JiraLogin.TokenPage);
             try
             {
-                // 로그인이 되는지 먼저 본다. 안 되는 토큰은 넣어 두지 않는다
-                var me = (Dictionary<string, object>)tracker.Api(site, new JiraLogin { Email = email, Token = token }).Get("/rest/api/3/myself");
-                JiraLogin.Save(site, email, token);
-                string name = me.GetValueOrDefault("displayName") as string ?? email;
+                string name = LogIn(tracker, site, email, token);
                 Console.WriteLine("logged in to " + site + " as " + name + " (" + email + "); kept on this PC in " + JiraLogin.DefaultFile);
                 if (args.Json) Program.PrintJson(new Dictionary<string, object> { ["ok"] = true, ["site"] = site, ["name"] = name, ["email"] = email });
                 return 0;
@@ -117,6 +114,36 @@ namespace Qaplay.Runner
             {
                 return Failed(args, e);
             }
+        }
+
+        /// <summary>로그인이 되는지 먼저 보고, 되면 이 PC에 넣어 둔다(안 되는 토큰은 넣어 두지 않는다). 보이는 이름을 돌려준다. 안 되면 JiraException.</summary>
+        internal static string LogIn(JiraTracker tracker, string site, string email, string token)
+        {
+            var me = (Dictionary<string, object>)tracker.Api(site, new JiraLogin { Email = email, Token = token }).Get("/rest/api/3/myself");
+            JiraLogin.Save(site, email, token);
+            return me.GetValueOrDefault("displayName") as string ?? email;
+        }
+
+        /// <summary>이 계정이 그 사이트에서 보는 프로젝트와 각각의 이슈 유형(하위 작업은 뺀다). 안 되면 JiraException.</summary>
+        internal static List<(string key, string name, List<string> types)> ReadProjects(JiraApi api)
+        {
+            var projects = new List<(string key, string name, List<string> types)>();
+            for (int start = 0; ; start += 50)
+            {
+                var page = (Dictionary<string, object>)api.Get("/rest/api/3/project/search?expand=issueTypes&maxResults=50&startAt=" + start);
+                var values = (List<object>)page["values"];
+                foreach (object entry in values)
+                {
+                    var project = (Dictionary<string, object>)entry;
+                    var types = new List<string>();
+                    if (project.GetValueOrDefault("issueTypes") is List<object> issueTypes)
+                        foreach (object type in issueTypes)
+                            if (!true.Equals(((Dictionary<string, object>)type).GetValueOrDefault("subtask"))) types.Add((string)((Dictionary<string, object>)type)["name"]);
+                    projects.Add(((string)project["key"], (string)project["name"], types));
+                }
+                if (true.Equals(page.GetValueOrDefault("isLast")) || values.Count == 0) break;
+            }
+            return projects;
         }
 
         static JiraApi Api(Args args, JiraTracker tracker, out string site)
@@ -132,21 +159,10 @@ namespace Qaplay.Runner
             try
             {
                 var projects = new List<object>();
-                for (int start = 0; ; start += 50)
+                foreach ((string key, string name, List<string> types) in ReadProjects(api))
                 {
-                    var page = (Dictionary<string, object>)api.Get("/rest/api/3/project/search?expand=issueTypes&maxResults=50&startAt=" + start);
-                    var values = (List<object>)page["values"];
-                    foreach (object entry in values)
-                    {
-                        var project = (Dictionary<string, object>)entry;
-                        var types = new List<object>();
-                        if (project.GetValueOrDefault("issueTypes") is List<object> issueTypes)
-                            foreach (object type in issueTypes)
-                                if (!true.Equals(((Dictionary<string, object>)type).GetValueOrDefault("subtask"))) types.Add(((Dictionary<string, object>)type)["name"]);
-                        projects.Add(new Dictionary<string, object> { ["key"] = project["key"], ["name"] = project["name"], ["issueTypes"] = types });
-                        Console.WriteLine(project["key"] + "  " + project["name"] + "  (" + string.Join(", ", types) + ")");
-                    }
-                    if (true.Equals(page.GetValueOrDefault("isLast")) || values.Count == 0) break;
+                    projects.Add(new Dictionary<string, object> { ["key"] = key, ["name"] = name, ["issueTypes"] = types.ConvertAll(type => (object)type) });
+                    Console.WriteLine(key + "  " + name + "  (" + string.Join(", ", types) + ")");
                 }
                 if (projects.Count == 0) Console.WriteLine("this account sees no project on " + site);
                 if (args.Json) Program.PrintJson(new Dictionary<string, object> { ["ok"] = true, ["site"] = site, ["projects"] = projects });
