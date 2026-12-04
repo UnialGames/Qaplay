@@ -128,7 +128,7 @@ tap이 누르기 전에 보는 것. 둥근 끝은 오류 코드로 끝나는 자
 | `Qaplay.Injection` | `Runtime/Injection` | `TouchInjector`: 가상 터치스크린에 터치를 넣는다 |
 | `Qaplay.UGUI` | `Runtime/UGUI` | uGUI: 요소 읽기, 가려짐 검사, 배치 검사, 잔상, 조작 기록 |
 | `Qaplay.UIToolkit` | `Runtime/UIToolkit` | UI Toolkit: 같은 일 |
-| `Qaplay.Agent` | `Runtime/Agent` | `AgentServer`(연결, 스레드, 생존 신호), `AgentSession`(명령 19개), `AgentLinks`, `BugReporter`와 `BugTrigger`, `FrameMeter`, `MemoryReader` |
+| `Qaplay.Agent` | `Runtime/Agent` | `AgentServer`(연결, 스레드, 생존 신호), `AgentSession`(요청과 응답, hello), `AgentCommands`(명령 묶음 셋이 이름과 처리를 표에 등록한다. 터치를 넣는 곳 `ITouchInput`은 생성자로 받는다), `AgentLinks`, `BugReporter`와 `BugTrigger`, `FrameMeter`, `MemoryReader` |
 
 ### 패키지: 에디터
 
@@ -145,18 +145,15 @@ tap이 누르기 전에 보는 것. 둥근 끝은 오류 코드로 끝나는 자
 
 ## 6. 구조에서 본 것
 
-코드를 읽으며 본, 다듬을 때 먼저 볼 만한 곳이다. 지금 고친 것은 없다. 그 뒤에 코드 전체를 SOLID 기준으로 읽은 결과와 정리하는 순서는 [정리 계획](refactoring.md)에 있다.
+코드를 읽으며 본, 다듬을 때 먼저 볼 만한 곳이다. [정리 계획](refactoring.md)으로 고친 것(러너 파일들의 `Program` 되부르기, 세션의 `switch`, 클래스 하나였던 설정 화면)은 표에서 뺐다.
 
 | 본 것 | 근거 | 왜 문제인가 |
 |---|---|---|
-| `Program.cs`에 일이 너무 많다 | 909줄에 타입 넷(`Program`, `Args`, `Outcome`, `Junit`)과 명령 열 개 남짓 | 실행 루프를 고치려면 인자 처리와 작은 명령들이 든 파일을 연다 |
-| 러너의 파일들이 `Program`을 되부른다 | `Explore` 5곳, `Reports` 4곳, `Exceptions` 3곳 등 12개 파일이 `Program.Connect`, `Program.PrintJson`, `Program.Recover`를 쓴다 | `Program`이 그것들을 부르고 그것들이 `Program`을 부른다(서로 물림). 연결과 출력을 맡는 것이 따로 없다 |
+| `Program.cs`에 일이 너무 많다 | 698줄에 실행 루프와 명령 열 개 남짓, `Outcome`, `Junit` | 실행 루프를 고치려면 인자 처리와 작은 명령들이 든 파일을 연다 |
 | 한 파일에 여러 일이 들어 있다 | `Sheet.cs`(설정, 저장소, CSV, 표, 명령), `Ios.cs`(도구, 프로세스, 대상), `Explore.cs`(전략과 탐색), `Bugs.cs`(저장소와 명령) | 파일 이름으로 찾기 어렵다 |
-| `AgentSession`이 명령 19개를 `switch` 하나로 처리한다 | 400줄 | 명령을 더할 때마다 같은 메서드가 길어진다 |
 | 전역 상태가 많다 | `UiAdapters`, `UiRecording`, `GameValues`, `FrameMeter` 등 정적 클래스 | 게임 하나에 에이전트 하나라 동작에는 문제가 없지만, 테스트끼리 상태가 이어진다 |
 | 자체 검사가 러너 본체에 들어 있다 | `SelfTest*.cs` 1,964줄이 배포되는 실행 파일에 포함된다 | 배포물에 검사 코드가 든다. 대신 설치된 러너로 `qaplay selftest`를 돌려 볼 수 있다 |
 | 러너에 `IUiAdapter`의 빈 껍데기가 있다 | `runner/Explore.cs` 맨 위 | 함께 쓰는 `UiNode`가 어댑터 형식을 알고 있어서 생겼다. `UiNode`에서 어댑터를 떼면 없어진다 |
-| 설정 화면이 클래스 하나다 | `partial` 파일 8개, 합쳐 1,436줄 | 페이지끼리 필드를 함께 쓴다 |
 
 잘 지켜진 것
 

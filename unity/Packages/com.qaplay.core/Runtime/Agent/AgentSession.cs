@@ -1,8 +1,8 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
-using Qaplay.Injection;
 using UnityEngine;
+using static Qaplay.Agent.CommandArgs;
 
 namespace Qaplay.Agent
 {
@@ -15,21 +15,21 @@ namespace Qaplay.Agent
         public const int HeartbeatMs = 1000;
         /// <summary>tap의 count와 intervalMs 상한. protocol/README.md의 tap.</summary>
         public const int MaxTapCount = 100, MaxTapIntervalMs = 10000;
-        static readonly string[] Commands =
-        {
-            "hello", "dump", "find", "tap", "tapTogether", "wait", "get", "memory", "frames", "layout", "screenshot", "ghosting", "mock", "seed", "reset",
-            "report", "reports", "reportGet", "reportDelete",
-        };
-
         bool m_Hello;
         long m_LastCallId;
         // 화면을 보고 누르는 일은 UI 어댑터들이 한다. 이 세션은 어떤 UI 시스템인지 모른다
         readonly UiSystem m_Ui;
+        // 명령의 이름과 처리. 묶음들(AgentCommands.cs)이 등록한다. hello가 알리는 목록도 이것이다
+        readonly Dictionary<string, AgentCommand> m_Commands = new Dictionary<string, AgentCommand>();
 
         /// <param name="ui">이 세션이 다룰 UI. 에이전트를 띄우는 쪽(AgentServer)이 넘긴다.</param>
-        public AgentSession(UiSystem ui)
+        /// <param name="touch">터치를 넣는 곳. 없으면 가상 터치스크린(TouchInjector).</param>
+        public AgentSession(UiSystem ui, ITouchInput touch = null)
         {
             m_Ui = ui;
+            new UiCommands(ui, touch ?? new InjectedTouch()).AddTo(m_Commands);
+            GameCommands.AddTo(m_Commands);
+            ReportCommands.AddTo(m_Commands);
         }
 
         /// <summary>등록된 UI 어댑터 전부를 쓰는 세션(테스트와 에디터 창).</summary>
@@ -42,7 +42,7 @@ namespace Qaplay.Agent
         public static AgentSession Local() => new AgentSession { m_Hello = true };
 
         /// <summary>그 UI로 프로세스 안에서 쓰는 세션.</summary>
-        public static AgentSession Local(UiSystem ui) => new AgentSession(ui) { m_Hello = true };
+        public static AgentSession Local(UiSystem ui, ITouchInput touch = null) => new AgentSession(ui, touch) { m_Hello = true };
 
         /// <summary>
         /// 프로세스 안에서 명령 하나를 보내고 응답 봉투를 돌려받는다. 소켓으로 올 때와 같은 길(Handle)을 거친다.
@@ -106,7 +106,7 @@ namespace Qaplay.Agent
             respond(Json.Write(response));
         }
 
-        // 명령을 실행해 result를 채운다. 여러 프레임이 걸리는 명령은 안쪽 코루틴을 직접 한 단계씩 돌린다.
+        // 명령을 표에서 찾아 실행해 result를 채운다. 여러 프레임이 걸리는 명령은 안쪽 코루틴을 직접 한 단계씩 돌린다.
         // 안쪽 코루틴을 그대로 yield하면 Unity가 대신 돌려서, 거기서 난 오류를 Process가 잡지 못한다.
         IEnumerator Run(Dictionary<string, object> request, Dictionary<string, object> result)
         {
@@ -121,186 +121,16 @@ namespace Qaplay.Agent
             if (cmd != "hello" && !m_Hello)
                 throw new QaplayException("hello_required", "send hello first");
 
-            switch (cmd)
+            if (cmd == "hello")
             {
-                case "hello":
-                    Hello(args, result);
-                    break;
-
-                case "dump":
-                    foreach (KeyValuePair<string, object> pair in m_Ui.Dump().ToData())
-                        result[pair.Key] = pair.Value;
-                    break;
-
-                case "find":
-                {
-                    List<UiMatch> matches = UiFinder.Find(m_Ui.Dump(), Selector(args));
-                    result["matches"] = matches.ConvertAll(m => m.ToData());
-                    result["resolves"] = UiFinder.Resolves(matches);
-                    break;
-                }
-
-                case "tap":
-                {
-                    int count = Int(args, "count") ?? 1;
-                    int intervalMs = Int(args, "intervalMs") ?? 0;
-                    if (count < 1 || count > MaxTapCount) throw Bad("count must be 1 to " + MaxTapCount);
-                    if (intervalMs < 0 || intervalMs > MaxTapIntervalMs) throw Bad("intervalMs must be 0 to " + MaxTapIntervalMs);
-                    NeedInput();
-
-                    Vector2[] points = null;
-                    IEnumerator find = m_Ui.WaitForPoints(new[] { Selector(args) }, Int(args, "timeoutMs") ?? 0, p => points = p);
-                    while (find.MoveNext()) yield return find.Current;
-                    // 연타는 처음 정한 자리를 그대로 다시 누른다. 첫 클릭으로 버튼이 꺼지거나 가려져도 사람 손가락처럼 계속 누른다
-                    IEnumerator tap = TouchInjector.Tap(points, count, intervalMs);
-                    while (tap.MoveNext()) yield return tap.Current;
-                    result["point"] = PointData(points[0]);
-                    break;
-                }
-
-                case "tapTogether":
-                {
-                    if (!(args.TryGetValue("selectors", out object value) && value is List<object> list)
-                        || list.Count < 2 || list.Count > TouchInjector.MaxPoints)
-                        throw Bad("selectors must be an array of 2 to " + TouchInjector.MaxPoints + " selectors");
-                    List<UiSelector> selectors = list.ConvertAll(
-                        s => ToSelector(s as Dictionary<string, object> ?? throw Bad("selectors must be objects")));
-                    NeedInput();
-
-                    Vector2[] points = null;
-                    IEnumerator find = m_Ui.WaitForPoints(selectors, Int(args, "timeoutMs") ?? 0, p => points = p);
-                    while (find.MoveNext()) yield return find.Current;
-                    IEnumerator tap = TouchInjector.Tap(points, 1, 0);
-                    while (tap.MoveNext()) yield return tap.Current;
-                    result["points"] = Array.ConvertAll(points, PointData);
-                    break;
-                }
-
-                case "wait":
-                {
-                    UiSelector selector = Selector(args);
-                    string state = args.TryGetValue("state", out object s) ? s as string : null;
-                    if (state == null) throw Bad("state is missing");
-                    float start = Time.realtimeSinceStartup;
-                    IEnumerator wait = m_Ui.Until(selector, state, Int(args, "timeoutMs") ?? throw Bad("timeoutMs is missing"));
-                    while (wait.MoveNext()) yield return wait.Current;
-                    result["elapsedMs"] = (int)((Time.realtimeSinceStartup - start) * 1000f);
-                    break;
-                }
-
-                case "get":
-                {
-                    List<string> keys = null;
-                    if (args.TryGetValue("keys", out object keysValue))
-                    {
-                        if (!(keysValue is List<object> list)) throw Bad("keys must be an array");
-                        keys = list.ConvertAll(k => k as string ?? throw Bad("keys must be strings"));
-                    }
-                    result["values"] = GameValueReader.Get(keys);
-                    break;
-                }
-
-                case "memory":
-                {
-                    IEnumerator read = MemoryReader.Read(result);
-                    while (read.MoveNext()) yield return read.Current;
-                    break;
-                }
-
-                case "frames":
-                {
-                    int hitchMs = Int(args, "hitchMs") ?? FrameMeter.DefaultHitchMs;
-                    if (hitchMs < 1 || hitchMs > 10000) throw Bad("hitchMs must be 1 to 10000");
-                    foreach (KeyValuePair<string, object> pair in FrameMeter.Take(hitchMs))
-                        result[pair.Key] = pair.Value;
-                    break;
-                }
-
-                case "layout":
-                {
-                    List<string> checks = null;
-                    if (args.TryGetValue("checks", out object checksValue))
-                    {
-                        if (!(checksValue is List<object> list)) throw Bad("checks must be an array");
-                        checks = list.ConvertAll(c => c is string check && Array.IndexOf(UiSystem.LayoutChecks, check) >= 0
-                            ? check
-                            : throw Bad("checks can have: " + string.Join(", ", UiSystem.LayoutChecks)));
-                    }
-                    // 한 프레임을 기다린다. 방금 생긴 요소도 한 번 그려진 뒤라야 무엇이 무엇 위에 있는지(그리는 순서)를 알 수 있다
-                    yield return null;
-                    result["issues"] = m_Ui.Layout(checks);
-                    break;
-                }
-
-                case "ghosting":
-                {
-                    List<object> images = m_Ui.TakeGhosts();
-                    int frames = 0;
-                    foreach (Dictionary<string, object> image in images) frames += (int)image["frames"];
-                    result["images"] = images;
-                    result["frames"] = frames;
-                    break;
-                }
-
-                case "screenshot":
-                {
-                    byte[] png = null;
-                    IEnumerator capture = BugReporter.CaptureScreen(shot => png = shot);
-                    while (capture.MoveNext()) yield return capture.Current;
-                    result["png"] = png == null ? null : Convert.ToBase64String(png);
-                    result["screen"] = new Dictionary<string, object> { ["width"] = Screen.width, ["height"] = Screen.height };
-                    break;
-                }
-
-                case "mock":
-                {
-                    Dictionary<string, object> set = null;
-                    if (args.TryGetValue("set", out object setValue))
-                        set = setValue as Dictionary<string, object> ?? throw Bad("set must be an object of mock name and scenario");
-                    bool reset = args.TryGetValue("reset", out object resetValue) && (resetValue as bool? ?? throw Bad("reset must be true or false"));
-                    result["mocks"] = MockControl.Apply(set, reset);
-                    break;
-                }
-
-                case "seed":
-                    // 도구가 직접 맞추는 것은 Unity 기본 랜덤뿐이다. System.Random이나 서버 난수는 프로젝트 몫이다
-                    UnityEngine.Random.InitState(Int(args, "seed") ?? throw Bad("seed is missing"));
-                    break;
-
-                case "reset":
-                {
-                    List<string> names = null;
-                    if (args.TryGetValue("names", out object namesValue))
-                        names = (namesValue as List<object> ?? throw Bad("names must be an array")).ConvertAll(n => n as string ?? throw Bad("names must be strings"));
-                    result["reset"] = GameResetRunner.Run(names);
-                    // 되돌리기가 없앤 것(Destroy)은 프레임 끝에 사라진다. 그다음 명령이 새 화면을 보게 한 프레임 넘긴다
-                    yield return null;
-                    break;
-                }
-
-                case "report":
-                {
-                    IEnumerator create = BugReporter.Create(Str(args, "title"), Str(args, "description"), id => result["id"] = id);
-                    while (create.MoveNext()) yield return create.Current;
-                    break;
-                }
-
-                case "reports":
-                    result["reports"] = BugReporter.List();
-                    break;
-
-                case "reportGet":
-                    foreach (KeyValuePair<string, object> pair in BugReporter.Get(Str(args, "id") ?? throw Bad("id is missing")))
-                        result[pair.Key] = pair.Value;
-                    break;
-
-                case "reportDelete":
-                    BugReporter.Delete(Str(args, "id") ?? throw Bad("id is missing"));
-                    break;
-
-                default:
-                    throw new QaplayException("unknown_command", "unknown command: " + cmd);
+                Hello(args, result);
+                yield break;
             }
+            if (!m_Commands.TryGetValue(cmd, out AgentCommand command))
+                throw new QaplayException("unknown_command", "unknown command: " + cmd);
+            IEnumerator work = command(args, result);
+            if (work != null)
+                while (work.MoveNext()) yield return work.Current;
         }
 
         // ponytail: 토큰 검사(unauthorized)가 없다. 에이전트에 토큰 설정이 생기는 조각에서 추가한다.
@@ -327,54 +157,10 @@ namespace Qaplay.Agent
             result["ui"] = m_Ui.Names;
             result["bugReport"] = BugTrigger.Current.Describe(); // 테스터가 제보하는 방법(설정의 bugReport). QA 빌드에 설정이 들어갔는지 여기서 보인다
             result["heartbeatMs"] = HeartbeatMs;
-            result["commands"] = Commands;
+            var commands = new List<string> { "hello" };
+            commands.AddRange(m_Commands.Keys);
+            result["commands"] = commands;
         }
-
-        // 넣은 터치가 게임에 전달되지 않는 프로젝트면 누르지 않고 알린다. 넣고 "눌렀다"고 답하면 눌리지 않은 규칙이 통과한다
-        static void NeedInput()
-        {
-            if (!TouchInjector.Ready) throw new QaplayException("no_input", TouchInjector.NotReady);
-        }
-
-        static UiSelector Selector(Dictionary<string, object> args)
-        {
-            if (!(args.TryGetValue("selector", out object value) && value is Dictionary<string, object> map))
-                throw Bad("selector is missing");
-            return ToSelector(map);
-        }
-
-        static UiSelector ToSelector(Dictionary<string, object> map)
-        {
-            var selector = new UiSelector
-            {
-                id = Str(map, "id"),
-                name = Str(map, "name"),
-                type = Str(map, "type"),
-                text = Str(map, "text"),
-                index = Int(map, "index"),
-            };
-            if (map.TryGetValue("within", out object within))
-                selector.within = ToSelector(within as Dictionary<string, object> ?? throw Bad("within must be an object"));
-            return selector;
-        }
-
-        // 없으면 null, 있는데 종류가 다르면 bad_request
-        static string Str(Dictionary<string, object> map, string key)
-        {
-            if (!map.TryGetValue(key, out object value)) return null;
-            return value as string ?? throw Bad(key + " must be a string");
-        }
-
-        static int? Int(Dictionary<string, object> map, string key)
-        {
-            if (!map.TryGetValue(key, out object value)) return null;
-            if (value is double d && d == Math.Floor(d) && Math.Abs(d) <= int.MaxValue) return (int)d;
-            throw Bad(key + " must be an integer");
-        }
-
-        static QaplayException Bad(string message) => new QaplayException("bad_request", message);
-
-        static object PointData(Vector2 point) => new Dictionary<string, object> { ["x"] = point.x, ["y"] = point.y };
 
         static Dictionary<string, object> ErrorOf(QaplayException e)
         {

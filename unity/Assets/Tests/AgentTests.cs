@@ -53,6 +53,44 @@ public class AgentTests
 
     Dictionary<string, object> ErrorData => (Dictionary<string, object>)Error["data"];
 
+
+    // 터치를 넣는 곳은 세션이 받는다. 가짜를 넣으면 실제 입력 없이 무엇을 눌렀는지 본다
+    sealed class FakeTouch : ITouchInput
+    {
+        public string Problem { get; set; }
+        public readonly List<Vector2> pressed = new List<Vector2>();
+        public int count;
+
+        public IEnumerator Tap(IReadOnlyList<Vector2> points, int count, int intervalMs)
+        {
+            pressed.AddRange(points);
+            this.count = count;
+            yield return null;
+        }
+    }
+
+    [UnityTest]
+    public IEnumerator Tap_GoesToTheTouchInputTheSessionWasGiven()
+    {
+        SampleShop.Build();
+        yield return null;
+        var touch = new FakeTouch();
+        m_Session = AgentSession.Local(UiSystem.Registered, touch);
+        const string tap = "{\"type\":\"req\",\"id\":2,\"cmd\":\"tap\",\"args\":{\"selector\":{\"id\":\"shop.buy\"},\"count\":3}}";
+
+        yield return Send(tap);
+        Dictionary<string, object> point = Map(Result["point"]);
+        Assert.AreEqual(1, touch.pressed.Count);
+        Assert.AreEqual(3, touch.count);
+        Assert.AreEqual((double)touch.pressed[0].x, (double)point["x"], 1e-4, "the point pressed is the one answered");
+
+        touch.Problem = "no touch in this test";
+        yield return Send(tap);
+        Assert.AreEqual("no_input", Error["code"]);
+        Assert.AreEqual("no touch in this test", Error["message"]);
+        Assert.AreEqual(1, touch.pressed.Count, "nothing more was pressed");
+    }
+
     static Dictionary<string, object> Map(object value) => (Dictionary<string, object>)value;
     static List<object> List(object value) => (List<object>)value;
 
@@ -71,7 +109,8 @@ public class AgentTests
         // 어떤 기기와 OS인지: 러너가 실행 리포트에 적는다
         Assert.AreEqual(SystemInfo.deviceModel, Map(Result["device"])["model"]);
         Assert.AreEqual(SystemInfo.operatingSystem, Map(Result["device"])["os"]);
-        CollectionAssert.AreEqual(new[] { "hello", "dump", "find", "tap", "tapTogether", "wait", "get", "memory", "frames", "layout", "screenshot", "ghosting", "mock", "seed", "reset", "report", "reports", "reportGet", "reportDelete" }, List(Result["commands"]));
+        // 명령의 표에 있는 이름들이다. 순서는 약속하지 않는다
+        CollectionAssert.AreEquivalent(new[] { "hello", "dump", "find", "tap", "tapTogether", "wait", "get", "memory", "frames", "layout", "screenshot", "ghosting", "mock", "seed", "reset", "report", "reports", "reportGet", "reportDelete" }, List(Result["commands"]));
         Assert.Greater((double)Map(Result["screen"])["width"], 0);
 
         yield return Send("{\"type\":\"req\",\"id\":2,\"cmd\":\"dump\"}");
