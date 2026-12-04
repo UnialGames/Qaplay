@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.Scripting;
 using UnityEngine.UIElements;
 
@@ -24,7 +25,7 @@ namespace Qaplay.UIToolkit
 
         public void Dump(UiDump dump) => UitkDumper.Dump(dump);
 
-        public void CheckTappable(UiDump dump, UiNode node, Vector2 point) => UitkDumper.CheckHit(node, point);
+        public void CheckTappable(UiDump dump, UiNode node, Vector2 point) => UitkDumper.CheckHit(dump, node, point);
 
         public List<LayoutIssue> Layout(ICollection<string> checks) => UitkLayout.Check(checks);
 
@@ -175,13 +176,27 @@ namespace Qaplay.UIToolkit
             }
         }
 
-        /// <summary>그 요소를 그 자리(화면에 대한 비율)에서 누르면 터치가 그 요소에 닿는지: 패널에 그 자리의 맨 위 요소를 물어, 대상이나 대상의 안팎인지 본다.</summary>
-        // ponytail: 요소가 든 패널만 본다. 다른 패널이나 uGUI 화면이 그 위를 덮은 경우는 가려진 것으로 보지 못한다.
+        static readonly List<RaycastResult> Hits = new List<RaycastResult>();
+
+        /// <summary>
+        /// 그 요소를 그 자리(화면에 대한 비율)에서 누르면 터치가 그 요소에 닿는지.
+        /// 먼저 EventSystem이 있으면 입력 모듈과 같은 방법(모든 레이캐스터)으로 맨 위를 쏴서, 다른 패널이나 uGUI 화면이 덮지 않았는지 본다.
+        /// 그다음 그 패널에 그 자리의 맨 위 요소를 물어, 대상이나 대상의 안팎인지 본다.
+        /// </summary>
+        // ponytail: EventSystem이 없으면(UI Toolkit만 쓰는 프로젝트) 요소가 든 패널만 본다. 그때는 패널끼리 덮은 경우를 보지 못한다.
         // 중심점 한 곳만 검사하는 것은 uGUI와 같다
-        public static void CheckHit(UiNode node, Vector2 point)
+        public static void CheckHit(UiDump dump, UiNode node, Vector2 point)
         {
             var element = node.handle as VisualElement;
             if (element?.panel == null) throw new QaplayException("not_found", node.name + " no longer exists");
+            EventSystem eventSystem = EventSystem.current;
+            if (eventSystem != null)
+            {
+                eventSystem.RaycastAll(new PointerEventData(eventSystem) { position = new Vector2(point.x * dump.screenWidth, (1f - point.y) * dump.screenHeight) }, Hits);
+                // 맨 위가 이 패널이 아니면(uGUI, 다른 패널) 터치는 그쪽이 받는다. 아무것도 맞지 않으면 아래의 패널 검사가 알린다
+                if (Hits.Count > 0 && !(Hits[0].module is PanelRaycaster raycaster && raycaster.panel == element.panel))
+                    throw UiTap.NotTappable("occluded", node.name + " is covered by " + Hits[0].gameObject.name);
+            }
             Rect panel = element.panel.visualTree.worldBound;
             VisualElement top = element.panel.Pick(new Vector2(panel.x + point.x * panel.width, panel.y + point.y * panel.height));
             if (top == null)

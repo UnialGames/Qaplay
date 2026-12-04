@@ -307,16 +307,16 @@ Git 주소 설치를 지키는 조건:
 | 모듈을 읽지 못한 까닭이 연동 화면에 나오지 않는다("이 PC의 러너에는 없습니다"만 보인다) | `QaplaySettingsIssues.cs:131`, `SheetSetupView.cs:107` | 4a |
 | 밖에서 온 모듈이 묶음의 것과 구분 없이 읽힌다 | `Modules.cs` | 4c |
 
-따로 고치는 것(구조를 정리하는 것과는 다른 일이다. 재현하는 테스트를 먼저 만든다):
+따로 고치는 것(구조를 정리하는 것과는 다른 일이다. 재현하는 테스트를 먼저 만든다). 정리를 마친 뒤 모두 고쳤다:
 
-| 본 것 | 어디 | 닿는 조각 |
-|---|---|---|
-| uGUI의 기록이 uGUI 요소만 보고 유일한 셀렉터를 정한다. 재생은 두 UI 시스템을 합친 화면에서 찾으므로, 섞인 화면에서는 기록한 규칙이 `ambiguous`로 실패할 수 있다 | `UguiRecorder.cs:123` | 8 |
-| `AndroidTarget`이 `HasExited`를 재정의하지 않아 늘 `false`다. 시작하다 죽은 앱도 `launch-seconds`를 다 기다리고, `serve`의 "게임이 죽음" 판정에 닿지 않는다 | `Targets.cs:28`, `Program.cs:599` | 3 |
-| 에디터가 `trendRuns`에 상한을 두지 않는다(러너는 100000 초과를 거절한다) | `QaplaySettingsDashboard.cs:124`, `Dashboard.cs:291` | 5에서 없어진다 |
-| `AgentServer.Start(link, ui)`로 넘긴 UI가 dump와 tap에만 쓰이고, 잔상 감시와 제보는 등록된 UI 전부를 따로 잡는다. 제품 코드는 `ui`를 넘기지 않아 지금은 드러나지 않는다 | `GhostWatch.cs:16`, `BugReporter.cs:40` | 8 |
-| 이미지 훅을 `=`로 건다. 같은 형을 받는 어댑터가 둘이면 뒤의 것이 앞의 것을 지운다 | `UguiGhosts.cs:31` | 8에서 없어진다 |
-| UI Toolkit의 가림 판정이 요소가 든 패널만 본다. 다른 패널이나 uGUI 화면이 덮은 경우를 보지 못한다(코드의 주석에 적어 둔 한계) | `UitkAdapter.cs:177` | 8 |
+| 본 것 | 어디 | 고친 것 | 검사 |
+|---|---|---|---|
+| uGUI의 기록이 uGUI 요소만 보고 유일한 셀렉터를 정한다. 재생은 두 UI 시스템을 합친 화면에서 찾으므로, 섞인 화면에서는 기록한 규칙이 `ambiguous`로 실패할 수 있다 | `UguiRecorder.cs` | UI Toolkit의 기록처럼 합친 화면(`UiSystem.Registered.Dump`)에서 고른다 | `RuleRecorderTests.Recorder_OnAMixedScreen_RecordsASelectorThatReplays` |
+| `AndroidTarget`이 `HasExited`를 재정의하지 않아 늘 `false`다. 시작하다 죽은 앱도 `launch-seconds`를 다 기다리고, `serve`의 "게임이 죽음" 판정에 닿지 않는다 | `Targets.cs` | `pidof`로 앱의 프로세스를 보고, 떠 있는 것을 본 뒤에 없어지면 끝난 것이다 | selftest(가짜 adb) |
+| 에디터가 `trendRuns`에 상한을 두지 않는다(러너는 100000 초과를 거절한다) | `ReportsPage.cs` | 조각 5에서 `SettingsSchema.TrendRuns.Clamp`로 없어졌다 | selftest |
+| `AgentServer.Start(link, ui)`로 넘긴 UI가 dump와 tap에만 쓰이고, 잔상 감시와 제보는 등록된 UI 전부를 따로 잡는다. 제품 코드는 `ui`를 넘기지 않아 지금은 드러나지 않는다 | `GhostWatch.cs`, `AgentServer.cs` | 서버가 넘긴 UI의 어댑터를 `GhostWatch.Watch`로 더하고(이름마다 한 번) 조작을 듣게 한다 | `UiAdapterTests.UiGivenToTheServer_IsStartedTickedAndListened` |
+| 이미지 훅을 `=`로 건다. 같은 형을 받는 어댑터가 둘이면 뒤의 것이 앞의 것을 지운다 | `UiGhosts.cs` | 조각 8에서 `GhostCounter.Hook`이 `+=`로 한 번만 건다 | PlayMode |
+| UI Toolkit의 가림 판정이 요소가 든 패널만 본다. 다른 패널이나 uGUI 화면이 덮은 경우를 보지 못한다 | `UitkAdapter.cs` | EventSystem이 있으면 모든 레이캐스터로 맨 위를 쏴서, 그 요소의 패널이 아니면 가려진 것이다. EventSystem이 없으면 전처럼 그 패널만 본다 | `UitkTests.Tap_UnderAUguiScreen_IsOccluded_AboveItIsNot` |
 
 ## 6. 잘 지켜진 것
 

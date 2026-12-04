@@ -227,6 +227,60 @@ public class RuleRecorderTests
 #endif
     }
 
+    // uGUI 화면 옆에, 같은 이름의 요소 하나만 둔 UI Toolkit 화면(오른쪽 위 구석). 나머지 자리의 입력은 uGUI로 간다
+    static GameObject ToolkitTwin(string name)
+    {
+        var go = new GameObject("ToolkitTwin");
+        var document = go.AddComponent<UnityEngine.UIElements.UIDocument>();
+        var panel = ScriptableObject.CreateInstance<UnityEngine.UIElements.PanelSettings>();
+        panel.themeStyleSheet = Resources.Load<UnityEngine.UIElements.ThemeStyleSheet>("QaplaySampleTheme");
+        document.panelSettings = panel;
+        UnityEngine.UIElements.VisualElement root = document.rootVisualElement;
+        root.style.flexGrow = 1f;
+        root.pickingMode = UnityEngine.UIElements.PickingMode.Ignore;
+        var twin = new UnityEngine.UIElements.Button { name = name, text = "twin" };
+        twin.style.position = UnityEngine.UIElements.Position.Absolute;
+        twin.style.right = 0f;
+        twin.style.top = 0f;
+        twin.style.width = 80f;
+        twin.style.height = 40f;
+        root.Add(twin);
+        return go;
+    }
+
+    // 두 UI 시스템이 섞인 화면: 재생은 두 화면을 합친 것에서 찾으므로, 기록한 셀렉터도 합친 화면에서 하나만 가리켜야 한다
+    [UnityTest]
+    public IEnumerator Recorder_OnAMixedScreen_RecordsASelectorThatReplays()
+    {
+        SampleShop.Build();
+        GameObject twin = ToolkitTwin("InfoButton");
+        try
+        {
+            yield return null;
+            yield return null;
+            UiRecording.Start();
+            try
+            {
+                yield return Tap(new UiSelector { name = "InfoButton" }); // uGUI의 InfoButton
+            }
+            finally
+            {
+                UiRecording.Stop();
+            }
+            Assert.AreEqual(1, UiRecording.Lines.Count, string.Join(" / ", UiRecording.Lines));
+
+            SampleShop.Build();
+            yield return null;
+            RuleResult result = null;
+            yield return RuleRunner.Run(RuleReader.Read(UiRecording.ToYaml() + "- assertVisible: { name: CloseButton }\n"), AgentSession.Local().Call, r => result = r);
+            Assert.IsTrue(result.passed, UiRecording.Lines[0] + ": " + result);
+        }
+        finally
+        {
+            Object.Destroy(twin);
+        }
+    }
+
     // 마우스로 눌러도 같은 길로 기록된다(에디터의 Game 뷰에서 사람이 쓰는 방법)
     [UnityTest]
     public IEnumerator Recorder_RecordsMouseClicks()

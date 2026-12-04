@@ -671,7 +671,7 @@ requirements.md의 "개발 순서 (안)"과 다른 점은 두 가지다.
   - 고유 ID와 "클릭을 받는 요소" 표시는 코드로 붙인다: `QaplayElement.Id(요소, "shop.buy")`, `QaplayElement.Tappable(요소)`. UI Toolkit은 요소에 걸린 콜백을 밖에서 알 수 없어, 버튼 같은 조작 요소가 아닌데 클릭을 받는 요소는 알려 줘야 `interactable`이 된다. 둘 다 출시 빌드에서는 호출이 사라진다
   - 누르면 닿는지는 그 패널에 그 자리의 맨 위 요소를 물어(`panel.Pick`) 대상이나 대상의 안팎인지 본다. 입력은 uGUI와 같이 Input System의 가상 터치다
   - 어댑터는 이름순으로 둔다(`ugui`, `uitk`). 지금은 둘 다 늘 켜져 있고, UIDocument가 없으면 UI Toolkit 쪽은 아무 요소도 내지 않는다(고르는 설정은 조각 3)
-  - 알려진 한계: 자식을 자르는지는 요소에 직접 준 `overflow`와 스크롤 영역만 본다(USS로 준 `overflow: hidden`은 공개 API로 읽을 수 없다). 다른 패널이나 uGUI 화면이 위를 덮은 것은 가려진 것으로 보지 못한다. RenderTexture에 그리는 패널은 좌표가 맞지 않는다. UXML에서 고유 ID를 붙이는 방법은 없다(이름으로 찾는다)
+  - 알려진 한계: 자식을 자르는지는 요소에 직접 준 `overflow`와 스크롤 영역만 본다(USS로 준 `overflow: hidden`은 공개 API로 읽을 수 없다). 다른 패널이나 uGUI 화면이 위를 덮은 것은 EventSystem이 있을 때만 가려진 것으로 본다(입력 모듈과 같은 방법으로 맨 위를 쏜다). RenderTexture에 그리는 패널은 좌표가 맞지 않는다. UXML에서 고유 ID를 붙이는 방법은 없다(이름으로 찾는다)
 - 샘플 상점의 UI Toolkit 판(`SampleShopToolkit`): uGUI 판과 같은 이름, 같은 자리, 같은 동작(구매, 알림, 선물 연타 버그, 안내 팝업, 품절, 투명한 패널, 화면 밖, 가려진 버튼, 스크롤 목록). 테스트가 `Build`를 부르거나 빌드를 `-sample-uitk`로 띄우면 uGUI 판 대신 뜬다. 두 판은 서로를 치우고, 규칙의 `reset`은 떠 있는 판을 다시 만든다
 
 검증(조각 1)

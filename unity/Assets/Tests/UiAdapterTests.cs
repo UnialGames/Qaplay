@@ -83,6 +83,46 @@ public class UiAdapterTests
         Assert.AreEqual(1, ((List<object>)((Dictionary<string, object>)response["result"])["matches"]).Count, Json.Write(response));
     }
 
+    /// <summary>불린 횟수만 세는 어댑터. 화면은 없다.</summary>
+    sealed class CountingAdapter : IUiAdapter
+    {
+        public int starts, ticks, listens;
+
+        public string Name => "counting";
+        public void Dump(UiDump dump) { }
+        public void CheckTappable(UiDump dump, UiNode node, Vector2 point) { }
+        public List<LayoutIssue> Layout(ICollection<string> checks) => new List<LayoutIssue>();
+        public void Start() => starts++;
+        public void Tick() => ticks++;
+        public List<GhostImage> TakeGhosts() => new List<GhostImage>();
+        public void ListenHistory() => listens++;
+        public bool TakesTap(float x, float y) => false;
+    }
+
+    // 서버에 넘긴 UI의 어댑터도 등록된 것처럼 시작되고, 프레임마다 돌고(잔상 세기), 조작을 듣는다(제보의 재현 스텝).
+    // 같은 UI를 두 번 넘겨도 한 번만 시작하고 한 프레임에 한 번만 돈다
+    [UnityTest]
+    public IEnumerator UiGivenToTheServer_IsStartedTickedAndListened()
+    {
+        var counting = new CountingAdapter();
+        var ui = new UiSystem(new IUiAdapter[] { counting });
+        AgentServer first = AgentServer.Start(0, ui), second = AgentServer.Start(0, ui);
+        try
+        {
+            Assert.AreEqual(1, counting.starts, "started once");
+            Assert.GreaterOrEqual(counting.listens, 1, "listening for the taps a report carries");
+            yield return null;
+            int before = counting.ticks;
+            for (int i = 0; i < 10; i++) yield return null;
+            Assert.That(counting.ticks - before, Is.InRange(9, 11), "ticked once a frame");
+        }
+        finally
+        {
+            first.Stop();
+            second.Stop();
+        }
+    }
+
     // 쓸 UI 시스템은 설정(qaplay.json의 ui, Project Settings > qaplay)에서 고른다. 적지 않으면 등록된 것 모두다
     [UnityTest]
     public IEnumerator UiSetting_ChoosesWhichUiSystemsAreUsed()

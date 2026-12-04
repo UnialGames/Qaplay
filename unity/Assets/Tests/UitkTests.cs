@@ -92,6 +92,40 @@ public class UitkTests
         Assert.AreEqual(0.845f, point.y, 0.005f);
     }
 
+    // 다른 UI 시스템이 덮은 요소: uGUI 화면이 UI Toolkit 버튼 위에 있으면 누를 수 없다(누르면 uGUI가 받는다). 아래에 깔린 uGUI는 가리지 않는다
+    [UnityTest]
+    public IEnumerator Tap_UnderAUguiScreen_IsOccluded_AboveItIsNot()
+    {
+        yield return Screen();
+        var sheet = new GameObject("UguiSheet", typeof(Canvas), typeof(UnityEngine.UI.GraphicRaycaster));
+        try
+        {
+            var canvas = sheet.GetComponent<Canvas>();
+            canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+            var image = new GameObject("SheetImage", typeof(RectTransform), typeof(UnityEngine.UI.Image));
+            image.transform.SetParent(sheet.transform, false);
+            var rect = (RectTransform)image.transform;
+            rect.anchorMin = Vector2.zero;
+            rect.anchorMax = Vector2.one;
+            rect.offsetMin = rect.offsetMax = Vector2.zero;
+            UiSystem ui = UiSystem.Registered;
+
+            canvas.sortingOrder = 100; // UI Toolkit 패널(sortingOrder 0)보다 위
+            yield return null;
+            var covered = Assert.Throws<QaplayException>(() => ui.PointOf(ui.Dump(), new UiSelector { id = "shop.buy" }));
+            Assert.AreEqual("occluded", covered.reason);
+            StringAssert.Contains("SheetImage", covered.Message);
+
+            canvas.sortingOrder = -100; // 아래
+            yield return null;
+            Assert.DoesNotThrow(() => ui.PointOf(ui.Dump(), new UiSelector { id = "shop.buy" }));
+        }
+        finally
+        {
+            Object.Destroy(sheet);
+        }
+    }
+
     static IEnumerator Run(string yaml, System.Action<RuleResult> done)
     {
         RuleResult result = null;

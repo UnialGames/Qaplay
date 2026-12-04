@@ -50,6 +50,9 @@ namespace Qaplay.Agent
             DontDestroyOnLoad(go);
             var server = go.AddComponent<AgentServer>();
             server.m_Ui = ui ?? UiSystem.Registered;
+            // 넘긴 UI도 등록된 UI처럼: 잔상을 세고(ghosting), 제보에 붙일 조작을 듣는다(report). 이미 그러는 어댑터는 그대로다
+            GhostWatch.Watch(server.m_Ui);
+            server.m_Ui.ListenHistory();
             server.m_Link = link;
             server.m_AcceptThread = new Thread(server.AcceptLoop) { IsBackground = true, Name = "qaplay accept" };
             server.m_AcceptThread.Start();

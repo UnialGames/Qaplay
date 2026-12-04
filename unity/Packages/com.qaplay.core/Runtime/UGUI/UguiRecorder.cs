@@ -120,7 +120,8 @@ namespace Qaplay.UGUI
             // 버튼 안의 글자를 눌렀으면 버튼이 나온다
             eventSystem.RaycastAll(new PointerEventData(eventSystem) { position = position }, Hits);
             GameObject target = Hits.Count == 0 ? null : ExecuteEvents.GetEventHandler<IPointerClickHandler>(Hits[0].gameObject);
-            UiDump dump = UguiDumper.Dump();
+            // 셀렉터는 재생이 찾는 화면(켜진 UI 시스템을 합친 것)에서 하나만 가리키게 고른다. uGUI 화면만 보면 섞인 화면에서 ambiguous가 된다
+            UiDump dump = UiSystem.Registered.Dump();
             UiNode node = target == null ? null : NodeOf(dump.roots, target);
             // 그 자리가 UI Toolkit의 요소면 그쪽 어댑터가 기록한다. 여기서 "받는 요소가 없다"고 적지 않는다
             if (node == null && UiRecording.TakenByAnother("ugui", position.x / Screen.width, 1f - position.y / Screen.height)) return null;
