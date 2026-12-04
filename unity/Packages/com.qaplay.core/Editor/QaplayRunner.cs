@@ -89,6 +89,39 @@ namespace Qaplay.Editor
             return quoted.Append('\\', slashes).Append('"').ToString();
         }
 
+        /// <summary>인자들을 명령줄 한 줄로(빈칸이나 따옴표가 있는 인자는 따옴표로 싼다).</summary>
+        public static string CommandLine(string[] arguments) => string.Join(" ", Array.ConvertAll(arguments, Quote));
+
+        static readonly Dictionary<string, string> s_Versions = new Dictionary<string, string>();
+
+        /// <summary>그 러너의 버전(qaplay version). 알 수 없으면 null. 파일이 바뀌지 않았으면 다시 묻지 않는다.</summary>
+        public static string VersionOf(string runner)
+        {
+            if (runner == null || !File.Exists(runner)) return null;
+            string key = runner + "|" + File.GetLastWriteTimeUtc(runner).Ticks;
+            if (s_Versions.TryGetValue(key, out string known)) return known;
+            var start = new ProcessStartInfo(runner, "version") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true };
+            string version = null;
+            try
+            {
+                using (Process process = Process.Start(start))
+                {
+                    string output = process.StandardOutput.ReadToEnd().Trim();
+                    if (process.WaitForExit(10000) && process.ExitCode == 0 && output.Length > 0 && output.Length < 40) version = output;
+                }
+            }
+            catch (Exception e) when (e is System.ComponentModel.Win32Exception || e is IOException || e is InvalidOperationException)
+            {
+                // 버전을 모른다
+            }
+            return s_Versions[key] = version;
+        }
+
+        /// <summary>러너가 이 패키지보다 옛 버전이면 true. 모르면 false(알리지 않는다).</summary>
+        public static bool Older(string version) =>
+            version != null && System.Version.TryParse(version.Split('-')[0], out System.Version have)
+                            && System.Version.TryParse(QaplayRunnerInstall.Version.Split('-')[0], out System.Version want) && have < want;
+
         static readonly System.Collections.Concurrent.ConcurrentQueue<Action> s_Finished = new System.Collections.Concurrent.ConcurrentQueue<Action>();
 
         [InitializeOnLoadMethod]

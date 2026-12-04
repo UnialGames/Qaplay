@@ -123,6 +123,7 @@ namespace Qaplay.Runner
                 m_FrameChangedAt = Environment.TickCount64; // 요청 사이에는 읽지 않았으므로 지금부터 잰다
                 while (true)
                 {
+                    if (RunStop.Requested) throw new AgentLostException(Failure.Cancelled, RunStop.Reason + " (during " + cmd + ")");
                     long now = Environment.TickCount64;
                     long untilFreeze = m_FrameChangedAt + m_FreezeMs - now;
                     if (untilFreeze <= 0)
@@ -130,8 +131,9 @@ namespace Qaplay.Runner
                     if (deadline - now <= 0)
                         throw new AgentLostException(Failure.Freeze, "no response to " + cmd + " within " + waitMs + " ms");
 
-                    // 프레임이 도착할 때까지만 기한을 걸고 기다린다. 읽는 도중에 끊으면 다음 프레임의 경계를 잃는다
-                    long waitUs = Math.Min(untilFreeze, deadline - now) * 1000;
+                    // 프레임이 도착할 때까지만 기한을 걸고 기다린다. 읽는 도중에 끊으면 다음 프레임의 경계를 잃는다.
+                    // 멈추라는 말을 놓치지 않게 한 번에 0.25초까지만 기다린다
+                    long waitUs = Math.Min(Math.Min(untilFreeze, deadline - now), 250) * 1000;
                     if (!m_Tcp.Client.Poll((int)Math.Min(waitUs, int.MaxValue), SelectMode.SelectRead)) continue;
 
                     var message = (Dictionary<string, object>)Json.Parse(Frames.Read(m_Stream));

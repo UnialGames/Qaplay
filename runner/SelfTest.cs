@@ -57,7 +57,11 @@ namespace Qaplay.Runner
         {
             foreach (string kind in new[] { Failure.Exception, Failure.Crash, Failure.Freeze })
                 Check(Failure.IsBug(kind), kind + " is a bug");
-            Check(!Failure.IsBug("not_found") && !Failure.IsBug("not_connected") && !Failure.IsBug(null), "other failure codes are not bugs: they are rerun");
+            Check(!Failure.IsBug("not_found") && !Failure.IsBug("not_connected") && !Failure.IsBug(null), "other failure codes are not bugs");
+            Check(Failure.Reruns("not_found") && !Failure.Reruns(Failure.Crash) && !Failure.Reruns(Failure.Stopped) && !Failure.Reruns(Failure.Cancelled),
+                "ordinary failures are rerun; bugs and interruptions are not");
+            Check(!Failure.IsBug(Failure.Stopped) && !Failure.IsBug(Failure.Cancelled) && Failure.Interrupts(Failure.Stopped) && Failure.Interrupts(Failure.Cancelled)
+                  && !Failure.Interrupts(Failure.Crash) && !Failure.IsLost(Failure.Stopped), "a stopped game and a stopped run are not bugs");
             Check(Failure.Of(Failure.Crash).Severity == "critical" && Failure.Of(Failure.Freeze).Severity == "critical" && Failure.Of(Failure.Exception).Severity == "major",
                 "the severity of a new bug comes from the table");
             Check(Failure.Of(Failure.Freeze).Title("shop", null) == "Freeze while running shop" && Failure.Of(Failure.Crash).Title("shop", null) == "Crash while running shop"

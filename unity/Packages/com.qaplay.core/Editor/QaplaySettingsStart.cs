@@ -61,8 +61,8 @@ namespace Qaplay.Editor
             EditorGUILayout.HelpBox(L("This needs the qaplay runner, which was not found. See qaplay (the first page).", "이 부분은 qaplay 러너가 있어야 하는데 찾지 못했습니다. 맨 위 qaplay 페이지를 보세요."), MessageType.Warning);
         }
 
-        // 한 줄: 표시, 할 일, 지금 상태, 그 페이지로 가는 버튼
-        static void Row(Mark mark, string what, string state, Action go, string button = null)
+        // 한 줄: 표시, 할 일, 지금 상태, 그 페이지로 가는 버튼(둘째 버튼은 골라서)
+        static void Row(Mark mark, string what, string state, Action go, string button = null, Action go2 = null, string button2 = null)
         {
             using (new EditorGUILayout.HorizontalScope(EditorStyles.helpBox))
             {
@@ -75,7 +75,11 @@ namespace Qaplay.Editor
                     GUILayout.Label(what, EditorStyles.boldLabel);
                     GUILayout.Label(state, EditorStyles.wordWrappedMiniLabel);
                 }
-                if (go != null && GUILayout.Button(button ?? L("Set up", "설정하기"), GUILayout.Width(100), GUILayout.Height(28))) go();
+                using (new EditorGUILayout.VerticalScope(GUILayout.Width(go2 == null ? 100 : 130)))
+                {
+                    if (go != null && GUILayout.Button(button ?? L("Set up", "설정하기"), GUILayout.Height(go2 == null ? 28 : 22))) go();
+                    if (go2 != null && GUILayout.Button(button2, GUILayout.Height(22))) go2();
+                }
             }
         }
 
@@ -122,19 +126,38 @@ namespace Qaplay.Editor
             if (imported == null && UnityEditor.Compilation.CompilationPipeline.GetAssemblyDefinitionFilePathFromAssemblyName("Qaplay.Sample") != null) return;
             if (imported == null)
                 Row(Mark.Optional, title,
-                    L("Try qaplay on a small shop screen before your own game: Import copies it into Assets/Samples. Then press Play and run its rules.",
-                        "자기 게임에 붙이기 전에 작은 상점 화면으로 먼저 해 볼 수 있습니다. \"가져오기\"는 Assets/Samples에 복사합니다. 그다음 Play를 누르고 그 안의 규칙을 돌립니다."),
-                    () => QaplaySample.Import(), L("Import", "가져오기"));
+                    L("Try qaplay on a small shop screen before your own game. \"Try it\" copies it into Assets/Samples, turns Play on and runs its five rules in the Run window.",
+                        "자기 게임에 붙이기 전에 작은 상점 화면으로 먼저 해 볼 수 있습니다. \"해 보기\"는 Assets/Samples에 복사하고, Play를 켜고, 실행 창에서 그 규칙 다섯을 돌립니다."),
+                    RunWindow.TrySample, L("Try it", "해 보기"));
             else
                 Row(Mark.Optional, title,
-                    L("Imported: ", "가져옴: ") + imported + L(". Press Play (the shop shows on every Play) and run: qaplay run \"", ". Play를 누르고(누를 때마다 상점이 뜹니다) 돌립니다: qaplay run \"")
-                    + imported + L("/Rules\". Remove it when you are done.", "/Rules\". 다 해 봤으면 지웁니다."),
+                    L("Imported: ", "가져옴: ") + imported + L(". \"Run it\" runs its rules in the Run window (the shop shows on every Play). Remove it when you are done.",
+                        ". \"돌려 보기\"는 실행 창에서 그 규칙을 돌립니다(Play를 누를 때마다 상점이 뜹니다). 다 해 봤으면 지웁니다."),
+                    RunWindow.TrySample, L("Run it", "돌려 보기"),
                     () =>
                     {
                         if (EditorUtility.DisplayDialog("qaplay", L("Remove the sample? What you changed in it is removed too:\n", "샘플을 지울까요? 그 안에서 고친 것도 함께 지워집니다:\n") + imported,
                                 L("Remove", "지우기"), L("Cancel", "취소")))
                             QaplaySample.Remove();
                     }, L("Remove", "지우기"));
+        }
+
+        // 터미널과 CI에서 부르는 실행 스크립트. 이 PC의 러너를 가리키므로 패키지나 러너가 바뀌면 다시 만든다
+        static void DrawScriptsRow(string runner)
+        {
+            string title = L("Terminal and CI (optional)", "터미널과 CI (선택)");
+            if (runner == null) return;
+            QaplayScripts.State state = QaplayScripts.Check(ProjectFolder, runner, QaplayRunnerInstall.Version);
+            string what = L("qaplay.cmd and qaplay in the project folder run this PC's runner, so qaplay run works in a terminal there without PATH. "
+                            + "They point to a folder of this PC: keep them out of version control.",
+                "프로젝트 폴더의 qaplay.cmd와 qaplay가 이 PC의 러너를 부릅니다. 그래서 그 폴더의 터미널에서 PATH 없이 qaplay run을 쓸 수 있습니다. "
+                + "이 PC의 폴더를 가리키므로 저장소에는 넣지 않습니다.");
+            Action make = () => QaplayScripts.Write(ProjectFolder, runner, QaplayRunnerInstall.Version);
+            if (state == QaplayScripts.State.Missing) Row(Mark.Optional, title, what, make, L("Make", "만들기"));
+            else if (state == QaplayScripts.State.Outdated)
+                Row(Mark.Todo, title, L("The scripts point to another runner or version (the package or the runner changed). Make them again. ", "스크립트가 다른 러너나 버전을 가리킵니다(패키지나 러너가 바뀜). 다시 만드세요. ") + what,
+                    make, L("Make again", "다시 만들기"));
+            else Row(Mark.Done, title, what, null);
         }
 
         void DrawStart()
@@ -252,8 +275,13 @@ namespace Qaplay.Editor
             }
 
             Title(L("Then", "그다음"));
-            Hint(L("Press Play, then run qaplay run in a terminal in this project's folder (it runs the rules folders). To make a rule, open qaplay > Rules and record what you do.",
-                "Play를 누르고, 이 프로젝트 폴더의 터미널에서 qaplay run을 실행합니다(규칙 폴더를 돌립니다). 규칙을 만들려면 qaplay > Rules 창을 열고 하는 것을 기록합니다."));
+            Row(Mark.Optional, L("6. Run", "6. 실행"),
+                L("The Run window (qaplay > Run) runs the rules folders and shows each result. The results also go to the reports, and to the sheet and Jira when they are connected. "
+                  + "To make a rule, record what you do in qaplay > Rules.",
+                    "실행 창(qaplay > Run)이 규칙 폴더를 돌리고 결과를 하나씩 보여 줍니다. 결과는 리포트에, 이어 두었으면 시트와 Jira에도 남습니다. "
+                    + "규칙은 qaplay > Rules 창에서 하는 것을 기록해 만듭니다."),
+                () => RunWindow.Open(), L("Run window", "실행 창"));
+            DrawScriptsRow(runner);
             Hint(L("The language of these pages and where the runner is are set per PC in Preferences > qaplay.", "이 화면의 언어와 러너의 위치는 PC마다 Preferences > qaplay에서 정합니다."));
         }
     }

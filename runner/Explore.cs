@@ -324,7 +324,8 @@ namespace Qaplay.Runner
                     catch (AgentLostException e)
                     {
                         string kind = Lost(e, "explore-" + (taps.Count == 0 ? "start" : Slug(taps[taps.Count - 1].selector)) + ".log", out string what, out string log);
-                        if (taps.Count > 0) Found(kind, what, begin, taps, note, log);
+                        if (Failure.Interrupts(kind)) m_Stopped ??= what;
+                        else if (taps.Count > 0) Found(kind, what, begin, taps, note, log);
                         // 아무것도 누르지 않았는데 잃었으면 탐색이 찾은 것이 아니다. 다시 띄워도 같을 테니 멈춘다
                         else m_Stopped ??= "the game was lost before any tap: " + what;
                     }
@@ -401,15 +402,15 @@ namespace Qaplay.Runner
         {
             m_Client?.Dispose();
             m_Client = null;
-            string kind = e.Kind;
             what = e.Message;
             log = null;
+            string kind = Failure.Settle(e.Kind, m_Target, ref what);
+            if (Failure.Interrupts(kind)) return kind;
             if (!m_Target.CanLaunch)
             {
                 m_Stopped = "the game is gone and the runner did not start it (give --app or --package to go on after a crash)";
                 return kind;
             }
-            kind = Failure.Settle(kind, m_Target, ref what);
             string recovered = Program.Recover(m_Target, kind, logName, out log);
             if (recovered.EndsWith("the game was restarted", StringComparison.Ordinal)) m_Fresh = true;
             else m_Stopped = "the game is gone" + recovered;

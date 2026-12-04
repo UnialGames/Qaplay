@@ -519,7 +519,8 @@ namespace Qaplay.Runner
             if (!(bug.GetValueOrDefault("rule") is string rule) || !File.Exists(rule))
                 throw new UsageException("bug " + id + " has no regression rule yet; run: qaplay bugs promote " + id);
 
-            List<Outcome> outcomes = Program.Execute(args, new List<string> { rule }, out _);
+            List<Outcome> outcomes = Program.Execute(args, new List<string> { rule }, out _, out RunInterrupted interrupted);
+            if (outcomes.Count == 0) throw new UsageException("the regression rule did not finish, so bug " + id + " is left as it is: " + interrupted.reason);
             bug = store.Load(id); // 실행 중에 같은 버그가 다시 잡혀 갱신됐을 수 있다
             bool passed = outcomes[0].passed;
             if (passed) BugStore.Verified(bug);

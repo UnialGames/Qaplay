@@ -18,7 +18,9 @@ namespace Qaplay.Runner
         static readonly string Usage =
             "usage:\n" +
             "  qaplay run [<rule.yaml | folder>...] run rules (none given: the rules folders of the settings);\n" +
-            "                                       exit code 0 = all passed (flaky counts as passed), 1 = failed\n" +
+            "                                       exit code 0 = all passed (flaky counts as passed), 1 = failed, 3 = stopped before the end\n" +
+            "      [--stop-on-input]  stop when the line \"stop\" arrives on the standard input (the editor's Stop button); Ctrl+C stops too.\n" +
+            "                      The rule that was running and the rules after it are not run, and nothing is reported as a bug\n" +
             "      [--retries N]   rerun a failed rule up to N times (default " + Defaults.Retries + "); passing on a rerun is reported as flaky\n" +
             "      [--junit FILE]  also write the results as JUnit XML\n" +
             "      the results also go to the test case sheet, when the settings connect one (qaplay tc init)\n" +
@@ -82,7 +84,8 @@ namespace Qaplay.Runner
             "  [--package NAME]                     an Android app on --device, or with --platform ios the bundle ID of an iOS app\n" +
             "  [--artifacts DIR]                    where game logs are saved (default " + Defaults.Artifacts + ")\n" +
             "  [--launch-seconds N]                 how long to wait for the game to answer after starting it (default " + Defaults.LaunchSeconds + ")\n" +
-            "a C# exception, a crash or a freeze fails the rule and is never rerun\n" +
+            "a C# exception, a crash or a freeze fails the rule and is never rerun. A game the runner did not start (Play in the editor)\n" +
+            "whose connection closes is \"stopped\": the run ends there and no bug is reported\n" +
             "exit code 2 = bad usage or the game could not be reached";
 
         /// <summary>이 러너의 버전(qaplay.csproj의 Version). Unity 패키지의 버전과 같은 것이 함께 배포된다.</summary>
@@ -132,6 +135,7 @@ namespace Qaplay.Runner
                     // 기계가 읽는 결과만 표준 출력으로 내보낸다. 사람이 읽는 줄은 모두 표준 오류로 간다
                     Console.SetOut(Console.Error);
                 }
+                if (args.Command == "run" || args.Command == "explore") RunStop.Listen(args.StopOnInput);
                 switch (args.Command)
                 {
                     case "run": return Run(args, settings, sheets, trackers);
@@ -180,18 +184,23 @@ namespace Qaplay.Runner
             // 실행이 끝난 뒤에야 알리면 그 실행의 기록이 남지 않는다
             List<IRunOutput> outputs = RunOutputs.For(args, settings, sheet == null ? null : sheets.Sheet(sheet), out RunEvidence evidence);
             var run = new RunRecord { started = DateTime.UtcNow, evidence = evidence };
-            run.outcomes = Execute(args, RuleFiles(paths), out run.hello, evidence);
+            run.outcomes = Execute(args, RuleFiles(paths), out run.hello, out RunInterrupted interrupted, evidence);
 
             List<Outcome> outcomes = run.outcomes;
             int passed = outcomes.FindAll(o => o.Status == "passed").Count;
             int flaky = outcomes.FindAll(o => o.Status == "flaky").Count;
             int failed = outcomes.Count - passed - flaky;
             Console.WriteLine(outcomes.Count + " rule(s): " + passed + " passed, " + flaky + " flaky, " + failed + " failed");
+            if (interrupted != null)
+                Console.WriteLine("stopped before the end: " + interrupted.reason
+                                  + (interrupted.notRun.Count > 0 ? "; not run: " + interrupted.notRun.Count + " rule(s)" : ""));
 
             run.build = BuildOf(run.hello);
             run.device = DeviceOf(run.hello, args);
             run.seconds = total.Elapsed.TotalSeconds;
-            RunOutputs.WriteAll(outputs, run);
+            // 끝난 규칙의 결과만 남긴다. 끝난 것이 없으면 남길 것도 없다(빈 리포트와 빈 요약 줄을 만들지 않는다)
+            if (outcomes.Count > 0) RunOutputs.WriteAll(outputs, run);
+            else Console.WriteLine("no rule finished, so no results were written");
             // 이번에 올린 버그를 이슈 관리 도구에도 보낸다. 보내지 못해도 실행 결과는 그대로다
             BugStore bugs = BugStore.ForAutoReports(args);
             if (bugs != null && settings.Issues != null && outcomes.Exists(o => o.bugId != null)) BugCommands.Sync(bugs, settings, trackers);
@@ -200,14 +209,19 @@ namespace Qaplay.Runner
                 {
                     ["passed"] = passed, ["flaky"] = flaky, ["failed"] = failed, ["report"] = run.reportFolder,
                     ["rules"] = outcomes.ConvertAll(o => (object)o.Data()),
+                    ["stopped"] = interrupted?.reason, ["notRun"] = interrupted?.notRun.ConvertAll(f => (object)f),
                 });
-            return failed == 0 ? 0 : 1;
+            return interrupted != null ? 3 : failed == 0 ? 0 : 1;
         }
 
         /// <summary>규칙 파일들을 차례로 실행하고 파일마다 결과를 한 줄씩 찍는다. run과 bugs verify가 함께 쓴다.</summary>
         /// <param name="evidence">있으면 실패한 화면을 찍어 두고, 러너가 띄운 게임의 로그를 끝날 때 남긴다(실행 리포트에 들어간다).</param>
-        internal static List<Outcome> Execute(Args args, List<string> files, out Dictionary<string, object> info, RunEvidence evidence = null)
+        /// <param name="interrupted">끝까지 가지 못했으면(게임이 멈춤, 사람이 멈춤) 그 까닭과 돌리지 않은 규칙. 끝까지 갔으면 null.
+        /// 멈출 때 돌던 규칙과 그 뒤의 규칙은 결과 목록에 없다.</param>
+        internal static List<Outcome> Execute(Args args, List<string> files, out Dictionary<string, object> info, out RunInterrupted interrupted,
+                                              RunEvidence evidence = null)
         {
+            var stop = new RunInterrupted();
             int retries = args.Int("retries", Defaults.Retries);
             // 게임이 도는 곳(에디터, PC 빌드, Android). 띄운 게임의 에이전트가 답하는지는 그 대상을 거쳐 붙어 본다
             GameTarget target = null;
@@ -226,6 +240,12 @@ namespace Qaplay.Runner
                 LayoutExceptions exceptions = LayoutExceptions.Load(args);
                 foreach (string file in files)
                 {
+                    if (stop.reason != null || RunStop.Requested)
+                    {
+                        stop.reason ??= RunStop.Reason;
+                        stop.notRun.Add(file);
+                        continue;
+                    }
                     var outcome = new Outcome { file = file };
                     var watch = Stopwatch.StartNew();
                     try
@@ -278,12 +298,10 @@ namespace Qaplay.Runner
                                 // 크래시나 프리징: 이 연결은 끝났다. 띄운 게임이면 로그를 챙기고 다시 띄운다
                                 client?.Dispose();
                                 client = null;
-                                string kind = e.Kind, note = e.Message;
-                                if (target.CanLaunch)
-                                {
-                                    kind = Failure.Settle(kind, target, ref note);
+                                string note = e.Message;
+                                string kind = Failure.Settle(e.Kind, target, ref note);
+                                if (target.CanLaunch && !Failure.Interrupts(kind))
                                     note += Recover(target, kind, Path.GetFileNameWithoutExtension(file) + "." + kind + ".log", out outcome.logPath);
-                                }
                                 return new RuleResult { code = kind, message = note };
                             }
                             catch (Exception e) when (e is IOException || e is SocketException || e is FormatException)
@@ -295,6 +313,14 @@ namespace Qaplay.Runner
                         });
                     }
                     outcome.seconds = watch.Elapsed.TotalSeconds;
+                    if (Failure.Interrupts(outcome.failureCode))
+                    {
+                        // 끝까지 가지 못한 규칙: 결과로 남기지 않고, 뒤의 규칙도 돌리지 않는다
+                        stop.reason = outcome.failures[outcome.failures.Count - 1];
+                        stop.rule = file;
+                        Console.WriteLine("STOP  " + file + "\n      " + stop.reason);
+                        continue;
+                    }
                     Console.WriteLine(outcome.Report());
                     // 버그임이 분명한 실패(예외, 크래시, 프리징)는 버그 리포트로 바로 올린다
                     string registered = bugs?.RecordAuto(outcome, hello);
@@ -309,6 +335,7 @@ namespace Qaplay.Runner
                 if (evidence != null) evidence.gameLog = log;
             }
             info = hello;
+            interrupted = stop.reason != null ? stop : null;
             return outcomes;
         }
 
@@ -639,6 +666,13 @@ namespace Qaplay.Runner
             new AgentClient(GameLink.From(args).Open(target, probing ? 1000 : LaunchMs(args)), args.Int("freeze-seconds", Defaults.FreezeSeconds) * 1000);
     }
 
+    /// <summary>실행이 끝까지 가지 못했을 때의 까닭, 멈출 때 돌던 규칙, 돌리지 않은 규칙들.</summary>
+    sealed class RunInterrupted
+    {
+        public string reason, rule;
+        public readonly List<string> notRun = new List<string>();
+    }
+
     sealed class UsageException : Exception
     {
         public UsageException(string message) : base(message) { }
@@ -660,6 +694,8 @@ namespace Qaplay.Runner
         public readonly bool Json;
         /// <summary>--replace: 이미 있는 것을 바꾼다(tc init: 이어진 시트를 다른 시트로). 값이 없는 옵션이다.</summary>
         public readonly bool Replace;
+        /// <summary>--stop-on-input: 표준 입력의 "stop" 한 줄로 멈춘다(에디터의 멈추기). 값이 없는 옵션이다.</summary>
+        public readonly bool StopOnInput;
         public readonly List<string> Paths = new List<string>();
         public readonly List<string> Rest = new List<string>();
         readonly Dictionary<string, string> m_Options = new Dictionary<string, string>();
@@ -695,6 +731,7 @@ namespace Qaplay.Runner
                 }
                 else if (argv[i] == "--json") Json = true;
                 else if (argv[i] == "--replace") Replace = true;
+                else if (argv[i] == "--stop-on-input") StopOnInput = true;
                 else if (argv[i].StartsWith("--", StringComparison.Ordinal))
                 {
                     string name = argv[i].Substring(2);
@@ -806,7 +843,7 @@ namespace Qaplay.Runner
                     break;
                 }
                 Fail(result.code, result.step == null ? result.code + ": " + result.message : result.ToString());
-                if (Failure.IsBug(result.code)) break;
+                if (!Failure.Reruns(result.code)) break;
             }
         }
 

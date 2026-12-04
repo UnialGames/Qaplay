@@ -25,6 +25,8 @@ public class RunnerTests
     string m_Stdout;   // 표준 출력만
     // 러너에 줄 환경 변수(테스트마다 비운다)
     readonly Dictionary<string, string> m_Environment = new Dictionary<string, string>();
+    // 러너가 도는 중에 할 일: 띄운 뒤 그 초가 지나면 게임을 끈다(Play를 멈춘 것처럼), 또는 표준 입력으로 "stop"을 보낸다(에디터의 멈추기). 음수면 하지 않는다
+    float m_StopGameAfter = -1, m_StopInputAfter = -1;
 
     [SetUp]
     public void FindRunner()
@@ -37,6 +39,7 @@ public class RunnerTests
 
         m_Server = AgentServer.Start(0);
         m_Environment.Clear();
+        m_StopGameAfter = m_StopInputAfter = -1;
         m_Temp = Path.Combine(Application.temporaryCachePath, "qaplay-runner-tests-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(m_Temp);
     }
@@ -68,6 +71,7 @@ public class RunnerTests
         {
             UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true,
             StandardOutputEncoding = Encoding.UTF8, StandardErrorEncoding = Encoding.UTF8,
+            RedirectStandardInput = m_StopInputAfter >= 0,
         };
         start.WorkingDirectory = m_Temp;
         start.EnvironmentVariables["PYTHONPATH"] = Path.Combine(m_Repo, "python");
@@ -95,6 +99,18 @@ public class RunnerTests
             float started = Time.realtimeSinceStartup;
             while (!process.HasExited)
             {
+                float elapsed = Time.realtimeSinceStartup - started;
+                if (m_StopGameAfter >= 0 && elapsed > m_StopGameAfter && m_Server != null)
+                {
+                    m_Server.Stop();
+                    m_Server = null;
+                }
+                if (m_StopInputAfter >= 0 && elapsed > m_StopInputAfter)
+                {
+                    process.StandardInput.WriteLine("stop");
+                    process.StandardInput.Flush();
+                    m_StopInputAfter = -1;
+                }
                 if (Time.realtimeSinceStartup - started > 60f)
                 {
                     process.Kill();
@@ -663,6 +679,50 @@ public class RunnerTests
         StringAssert.Contains("value_mismatch: gold: expected 999, got 1200", m_Output);
         StringAssert.Contains("1 rule(s): 0 passed, 0 flaky, 1 failed", m_Output);
         StringAssert.Contains("<failure type=\"value_mismatch\"", File.ReadAllText(junit));
+    }
+
+    // 에디터의 Play에 붙어 돌리다 Play를 멈추면(게임이 꺼짐) 크래시가 아니라 stopped다: 버그로 올리지 않고, 남은 규칙은 돌리지 않으며, 종료 코드는 3이다
+    [UnityTest]
+    public IEnumerator Run_WhenTheAttachedGameStops_ItIsNotACrashAndTheRestIsNotRun()
+    {
+        yield return FreshScreen();
+        string waits = Write("1-waits.yaml", "- assertVisible: { text: 나오지 않는 글자, timeout: 20000 }\n");
+        Write("2-after.yaml", "- assertValue: { gold: 1200 }\n");
+        m_StopGameAfter = 2f;
+        yield return RunQaplay("run", m_Temp, "--port", Port, "--retries", "1");
+
+        Assert.AreEqual(3, m_ExitCode, m_Output);
+        StringAssert.Contains("STOP  " + waits, m_Output);
+        StringAssert.Contains("it was stopped (Play was turned off) or it crashed", m_Output);
+        StringAssert.Contains("0 rule(s): 0 passed, 0 flaky, 0 failed", m_Output);
+        StringAssert.Contains("not run: 1 rule(s)", m_Output);
+        StringAssert.Contains("no rule finished, so no results were written", m_Output);
+        StringAssert.DoesNotContain("bug 0001", m_Output);
+        Assert.IsFalse(Directory.Exists(Path.Combine(m_Temp, "qaplay-bugs")), "no bug is reported");
+    }
+
+    // 멈추기(표준 입력의 "stop"): 기다리던 규칙을 바로 그만두고, 끝난 규칙의 결과는 남기며, 종료 코드는 3이다
+    [UnityTest]
+    public IEnumerator Run_StopFromTheEditor_EndsTheRunningRuleAndKeepsWhatFinished()
+    {
+        yield return FreshScreen();
+        Write("1-passes.yaml", "- assertValue: { gold: 1200 }\n");
+        string waits = Write("2-waits.yaml", "- assertVisible: { text: 나오지 않는 글자, timeout: 20000 }\n");
+        Write("3-after.yaml", "- assertValue: { gold: 1200 }\n");
+        m_StopInputAfter = 3f;
+        float started = Time.realtimeSinceStartup;
+        yield return RunQaplay("run", m_Temp, "--port", Port, "--stop-on-input", "--json");
+
+        Assert.AreEqual(3, m_ExitCode, m_Output);
+        Assert.Less(Time.realtimeSinceStartup - started, 12f, "the waiting rule is not waited out:\n" + m_Output);
+        StringAssert.Contains("STOP  " + waits, m_Output);
+        StringAssert.Contains("stopped from the editor", m_Output);
+        var json = (Dictionary<string, object>)Json.Parse(m_Stdout);
+        Assert.AreEqual(1, Convert.ToInt32(json["passed"]), m_Stdout);
+        Assert.AreEqual(1, ((List<object>)json["rules"]).Count, m_Stdout);
+        StringAssert.StartsWith("stopped from the editor", (string)json["stopped"]);
+        Assert.AreEqual(1, ((List<object>)json["notRun"]).Count, m_Stdout);
+        Assert.IsTrue(Directory.Exists(Path.Combine(m_Temp, "qaplay-reports")), "the finished rule is reported");
     }
 
     // 한 번 실패하고 다시 돌려 통과하면 불안정이다. 종료 코드는 성공이고, 실패했던 시도는 기록에 남는다

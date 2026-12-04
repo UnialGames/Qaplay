@@ -246,13 +246,13 @@ namespace Qaplay.Runner
                 Check(text.Contains("# note: the game has no reset and the runner did not start it") && !text.Contains("- reset") && !text.Contains("# reproduced"),
                     "a path that may not start from the first state says so, and is not replayed");
 
-                // ---- 크래시: 연결이 끊긴다. 붙기만 한 게임은 다시 띄울 수 없어 거기서 멈춘다 ----
+                // ---- 연결이 끊긴다. 붙기만 한 게임은 크래시인지 사람이 멈춘 것(Play를 끔)인지 모른다: 찾은 것으로 남기지 않고 거기서 멈춘다 ----
                 var crashing = new FakeShop("crash", true);
                 said = new StringWriter();
                 code = Explore(said, "explore", "--port", crashing.port.ToString(), "--strategy", "random", "--seed", seed, "--steps", "80", "--out", Path.Combine(folder, "crash"), "--bugs", "off");
-                text = File.ReadAllText(Path.Combine(folder, "crash", "explore-crash-BoomButton.yaml"));
-                Check(code == 1 && text.TrimEnd().EndsWith("- tapOn: { name: BoomButton }") && !text.Contains("# reproduced"), "a crash is saved with the tap that was in flight, named after the element");
-                Check(said.ToString().Contains("stopped: the game is gone and the runner did not start it"), "and exploring stops with what to do: " + said);
+                Check(code == 0 && !File.Exists(Path.Combine(folder, "crash", "explore-crash-BoomButton.yaml")), "a closed connection of an attached game is not a finding");
+                Check(said.ToString().Contains("stopped: the connection to the game closed") && said.ToString().Contains("give --app or --package"),
+                    "and exploring stops with why and what to do: " + said);
 
                 // ---- 누를 것이 없는 화면: 찾은 것 없이 끝난다 ----
                 var blank = new FakeShop("exception", true, true);
@@ -403,12 +403,13 @@ namespace Qaplay.Runner
                 Check(Bugs(new StringWriter(), Command(lostSteps, new FakeShop("exception", true).port, second)) == 0
                       && File.ReadAllText(Path.Combine(second, lostSteps, "steps.yaml")).EndsWith(shortest), "an exception bug is recognised by its title");
 
-                // ---- 크래시 버그: 종류로 알아본다. 붙기만 한 게임은 다시 돌려 볼 수 없어 스텝으로 두지 못하고, 그렇게 알린다 ----
+                // ---- 크래시 버그: 종류로 알아본다. 붙기만 한 게임은 연결이 닫혀도 크래시인지 멈춘 것인지 모른다: 멈춘 것으로 보고 찾았다고 하지 않는다 ----
                 string crash = Report(auto, "Crash while running shop", "crash", null);
                 said = new StringWriter();
                 code = Bugs(said, Command(crash, new FakeShop("crash", true).port, second));
-                Check(code == 1 && said.ToString().Contains("bug " + crash + ": looking for a crash") && said.ToString().Contains("could not be replayed to confirm"),
-                    "a crash is looked for by its kind; without a way to replay it is not kept: " + said);
+                Check(code == 1 && said.ToString().Contains("bug " + crash + ": looking for a crash") && said.ToString().Contains("stopped: the connection to the game closed")
+                      && said.ToString().Contains("bug " + crash + ": not found") && File.ReadAllText(Path.Combine(second, crash, "steps.yaml")) == "",
+                    "an attached game whose connection closes is stopped, not a crash: " + said);
             }
             finally
             {

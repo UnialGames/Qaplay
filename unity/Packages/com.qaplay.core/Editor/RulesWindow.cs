@@ -5,12 +5,14 @@ using System.IO;
 using Qaplay.Agent;
 using UnityEditor;
 using UnityEngine;
+using static Qaplay.Editor.QaplayUi;
 
 namespace Qaplay.Editor
 {
     /// <summary>
-    /// 규칙 파일을 손으로 다루는 창: 조작을 기록해 저장하고, 규칙 파일을 사전 검증하고 실행한다.
+    /// 규칙 파일을 손으로 다루는 창: 조작을 기록해 저장하고, 규칙 파일을 사전 검증하고 빨리 돌려 본다.
     /// 모두 Play 중인 게임 화면을 대상으로 한다. 게임이 멈춰 있으면 버튼이 게임을 먼저 시작한다.
+    /// 여기서 돌려 보는 것은 게임 안에서 바로 돌리는 것이라 리포트, 시트, Jira에 남지 않는다. 기록이 남는 실행은 실행 창(qaplay > Run)이다.
     /// </summary>
     sealed class RulesWindow : EditorWindow
     {
@@ -32,7 +34,7 @@ namespace Qaplay.Editor
             set => SessionState.SetString(PendingKey, value);
         }
 
-        [MenuItem("qaplay/Rules")]
+        [MenuItem("qaplay/Rules", false, 2)]
         static void Open() => GetWindow<RulesWindow>("qaplay Rules");
 
         void OnEnable()
@@ -53,11 +55,12 @@ namespace Qaplay.Editor
             {
                 case PlayModeStateChange.ExitingPlayMode:
                     if (UiRecording.IsRecording && Pending.Length == 0)
-                        Report("Recording stopped because the game stopped. Use \"Save recording to a file...\" to keep it.", MessageType.None);
+                        Report(L("Recording stopped because the game stopped. Use \"Save recording to a file...\" to keep it.",
+                            "게임이 멈춰 기록도 멈췄습니다. 남기려면 \"기록을 파일로 저장...\"을 누르세요."), MessageType.None);
                     UiRecording.Stop();
                     break;
                 case PlayModeStateChange.EnteredEditMode:
-                    // "Run from start": 게임을 끈 다음 다시 켠다
+                    // "처음부터 빨리 돌려 보기": 게임을 끈 다음 다시 켠다
                     if (Pending.Length > 0) EditorApplication.update += EnterPlayWhenReady;
                     break;
                 case PlayModeStateChange.EnteredPlayMode:
@@ -83,30 +86,36 @@ namespace Qaplay.Editor
         {
             bool playing = Application.isPlaying;
             bool changing = EditorApplication.isPlayingOrWillChangePlaymode != playing;
+            // 실행 창의 러너가 도는 동안에는 게임을 같이 건드리지 않는다
+            bool runnerBusy = RunProcess.Current != null && RunProcess.Current.Running;
             m_Page = EditorGUILayout.BeginScrollView(m_Page);
 
             using (new EditorGUILayout.HorizontalScope(EditorStyles.helpBox))
             {
-                GUILayout.Label(playing ? "Game is running" : "Game is stopped", EditorStyles.boldLabel);
+                GUILayout.Label(playing ? L("Game is running", "게임이 켜져 있음") : L("Game is stopped", "게임이 꺼져 있음"), EditorStyles.boldLabel);
                 GUILayout.FlexibleSpace();
-                using (new EditorGUI.DisabledScope(changing))
+                using (new EditorGUI.DisabledScope(changing || runnerBusy))
                 {
-                    if (GUILayout.Button(playing ? "Stop game" : "Start game", GUILayout.Width(100)))
+                    if (GUILayout.Button(playing ? L("Stop game", "게임 끄기") : L("Start game", "게임 켜기"), GUILayout.Width(100)))
                     {
                         if (playing) EditorApplication.ExitPlaymode();
                         else EditorApplication.EnterPlaymode();
                     }
                 }
             }
-            if (!playing) Hint("You can press the buttons below while the game is stopped. They start the game first when needed.");
+            if (runnerBusy)
+                EditorGUILayout.HelpBox(L("The Run window is running rules. The buttons here wait until it finishes.", "실행 창에서 규칙이 도는 중입니다. 여기 버튼은 그게 끝난 뒤에 누를 수 있습니다."), MessageType.Info);
+            else if (!playing) Hint(L("You can press the buttons below while the game is stopped. They start the game first when needed.",
+                "게임이 꺼져 있어도 아래 버튼을 누를 수 있습니다. 필요하면 게임부터 켭니다."));
 
             EditorGUILayout.Space();
-            GUILayout.Label("1. Record your taps", EditorStyles.boldLabel);
-            Hint("Press \"Start recording\", then click buttons in the Game view. Each element you click is added below " +
-                 "as one line. When you are done, press \"Stop recording\" and save the lines to a file.");
-            using (new EditorGUI.DisabledScope(changing))
+            GUILayout.Label(L("1. Record your taps", "1. 누르는 것을 기록하기"), EditorStyles.boldLabel);
+            Hint(L("Press \"Start recording\", then click buttons in the Game view. Each element you click is added below as one line. "
+                   + "When you are done, press \"Stop recording\" and save the lines to a file.",
+                "\"기록 시작\"을 누르고 Game 뷰의 버튼을 누르세요. 누른 요소가 아래에 한 줄씩 더해집니다. 다 했으면 \"기록 멈추기\"를 누르고 파일로 저장합니다."));
+            using (new EditorGUI.DisabledScope(changing || runnerBusy))
             {
-                if (GUILayout.Button(UiRecording.IsRecording ? "Stop recording" : "Start recording", GUILayout.Height(26)))
+                if (GUILayout.Button(UiRecording.IsRecording ? L("Stop recording", "기록 멈추기") : L("Start recording", "기록 시작"), GUILayout.Height(26)))
                     ToggleRecording();
             }
 
@@ -116,45 +125,51 @@ namespace Qaplay.Editor
             string shown = hasLines
                 ? UiRecording.ToYaml()
                 : UiRecording.IsRecording && m_Recorded
-                    ? "Recording. Click buttons in the Game view."
-                    : "Nothing recorded yet.";
+                    ? L("Recording. Click buttons in the Game view.", "기록하는 중입니다. Game 뷰의 버튼을 누르세요.")
+                    : L("Nothing recorded yet.", "아직 기록한 것이 없습니다.");
             m_Scroll = EditorGUILayout.BeginScrollView(m_Scroll, GUILayout.MinHeight(110));
             EditorGUILayout.SelectableLabel(shown, EditorStyles.textArea, GUILayout.ExpandHeight(true));
             EditorGUILayout.EndScrollView();
             if (hasLines && UiRecording.Lines.Exists(line => line.StartsWith("#", StringComparison.Ordinal)))
-                Hint("Lines starting with # are clicks that were not recorded: nothing at that spot takes a click. " +
-                     "They are ignored when the rule runs.");
+                Hint(L("Lines starting with # are clicks that were not recorded: nothing at that spot takes a click. They are ignored when the rule runs.",
+                    "#으로 시작하는 줄은 기록되지 않은 클릭입니다: 그 자리에 누를 수 있는 것이 없었습니다. 규칙을 돌릴 때는 건너뜁니다."));
             using (new EditorGUI.DisabledScope(!hasLines))
             {
-                if (GUILayout.Button("Save recording to a file..."))
+                if (GUILayout.Button(L("Save recording to a file...", "기록을 파일로 저장...")))
                 {
-                    string path = EditorUtility.SaveFilePanel("Save rule file", Application.dataPath, "recorded", "yaml");
+                    string path = EditorUtility.SaveFilePanel(L("Save rule file", "규칙 파일 저장"), Application.dataPath, "recorded", "yaml");
                     if (path.Length > 0) SaveRecording(path);
                 }
             }
 
             EditorGUILayout.Space();
-            GUILayout.Label("2. Check and run a rule file", EditorStyles.boldLabel);
-            Hint("Choose a rule file (.yaml). Saving a recording in step 1 fills this in for you.");
+            GUILayout.Label(L("2. Check and try a rule file", "2. 규칙 파일을 검사하고 빨리 돌려 보기"), EditorStyles.boldLabel);
+            Hint(L("Choose a rule file (.yaml). Saving a recording in step 1 fills this in for you.", "규칙 파일(.yaml)을 고르세요. 1에서 기록을 저장하면 여기에 채워집니다."));
             using (new EditorGUILayout.HorizontalScope())
             {
                 m_Path = EditorGUILayout.TextField(m_Path);
-                if (GUILayout.Button("Browse...", GUILayout.Width(80)))
+                if (GUILayout.Button(L("Browse...", "찾아보기..."), GUILayout.Width(90)))
                 {
-                    string path = EditorUtility.OpenFilePanel("Open rule file", Application.dataPath, "yaml");
+                    string path = EditorUtility.OpenFilePanel(L("Open rule file", "규칙 파일 열기"), Application.dataPath, "yaml");
                     if (path.Length > 0) m_Path = path;
                 }
             }
-            using (new EditorGUI.DisabledScope(changing || m_Path.Length == 0))
+            using (new EditorGUI.DisabledScope(changing || m_Path.Length == 0 || runnerBusy))
             using (new EditorGUILayout.HorizontalScope())
             {
-                if (GUILayout.Button("Check", GUILayout.Height(26))) Request("check");
-                if (GUILayout.Button("Run", GUILayout.Height(26))) Request("run");
-                if (GUILayout.Button("Run from start", GUILayout.Height(26))) RunFromStart();
+                if (GUILayout.Button(L("Check", "검사"), GUILayout.Height(26))) Request("check");
+                if (GUILayout.Button(L("Quick try (not kept)", "빨리 돌려 보기 (기록이 남지 않음)"), GUILayout.Height(26))) Request("run");
+                if (GUILayout.Button(L("Quick try from start", "처음부터 빨리 돌려 보기"), GUILayout.Height(26))) RunFromStart();
             }
-            Hint("Check: taps nothing. Only looks whether the elements in the rule are on the current screen.\n" +
-                 "Run: taps and checks on the current screen, then shows the result.\n" +
-                 "Run from start: restarts the game, then runs. A recorded rule passes only from the screen where the recording started.");
+            Hint(L("Check: taps nothing. Only looks whether the elements in the rule are on the current screen.\n"
+                   + "Quick try: taps and checks on the current screen, then shows the result here. Nothing goes to the reports, the sheet or Jira, and no bug is reported.\n"
+                   + "Quick try from start: restarts the game, then tries. A recorded rule passes only from the screen where the recording started.\n"
+                   + "To run rules with their results kept, use the Run window (qaplay > Run).",
+                "검사: 아무것도 누르지 않습니다. 규칙의 요소가 지금 화면에 있는지만 봅니다.\n"
+                + "빨리 돌려 보기: 지금 화면에서 누르고 확인한 뒤 결과를 여기에 보입니다. 리포트, 시트, Jira에 남지 않고 버그로도 올리지 않습니다.\n"
+                + "처음부터 빨리 돌려 보기: 게임을 다시 켠 뒤에 돌립니다. 기록한 규칙은 기록을 시작한 화면에서만 통과합니다.\n"
+                + "결과를 남기며 돌리려면 실행 창(qaplay > Run)을 쓰세요."));
+            if (GUILayout.Button(L("Open the Run window", "실행 창 열기"), EditorStyles.miniButton)) RunWindow.Open();
 
             if (m_Report.Length > 0)
             {
@@ -164,8 +179,6 @@ namespace Qaplay.Editor
             EditorGUILayout.EndScrollView();
         }
 
-        static void Hint(string text) => EditorGUILayout.LabelField(text, EditorStyles.wordWrappedMiniLabel);
-
         // ---- 버튼이 하는 일 ----
 
         void ToggleRecording()
@@ -173,7 +186,7 @@ namespace Qaplay.Editor
             if (UiRecording.IsRecording)
             {
                 UiRecording.Stop();
-                Report("Recording stopped. Use \"Save recording to a file...\" to keep it.", MessageType.None);
+                Report(L("Recording stopped. Use \"Save recording to a file...\" to keep it.", "기록을 멈췄습니다. 남기려면 \"기록을 파일로 저장...\"을 누르세요."), MessageType.None);
             }
             else Request("record");
         }
@@ -187,7 +200,7 @@ namespace Qaplay.Editor
                 return;
             }
             Pending = action;
-            Report("Starting the game...", MessageType.None);
+            Report(L("Starting the game...", "게임을 켜는 중..."), MessageType.None);
             EditorApplication.EnterPlaymode();
         }
 
@@ -200,7 +213,7 @@ namespace Qaplay.Editor
                 return;
             }
             Pending = "run";
-            Report("Restarting the game...", MessageType.None);
+            Report(L("Restarting the game...", "게임을 다시 켜는 중..."), MessageType.None);
             EditorApplication.ExitPlaymode();
         }
 
@@ -212,7 +225,7 @@ namespace Qaplay.Editor
                 case "record":
                     UiRecording.Start();
                     m_Recorded = true;
-                    Report("Recording. Click buttons in the Game view.", MessageType.None);
+                    Report(L("Recording. Click buttons in the Game view.", "기록하는 중입니다. Game 뷰의 버튼을 누르세요."), MessageType.None);
                     break;
                 case "check":
                     ReadThen(rule => Check(rule, justStarted));
@@ -228,7 +241,7 @@ namespace Qaplay.Editor
             File.WriteAllText(path, UiRecording.ToYaml());
             AssetDatabase.Refresh();
             m_Path = path;
-            Report("Saved: " + path + "\nYou can check and run it in step 2 below.", MessageType.Info);
+            Report(L("Saved: ", "저장했습니다: ") + path + L("\nYou can check and try it in step 2 below.", "\n아래 2에서 검사하고 돌려 볼 수 있습니다."), MessageType.Info);
         }
 
         // 파일을 읽어 넘긴다. 읽지 못하거나 문법이 틀리면 그 이유를 보여 준다
@@ -241,7 +254,7 @@ namespace Qaplay.Editor
             }
             catch (Exception e) when (e is IOException || e is FormatException || e is UnauthorizedAccessException)
             {
-                Report("Could not read the rule file: " + e.Message, MessageType.Error);
+                Report(L("Could not read the rule file: ", "규칙 파일을 읽지 못했습니다: ") + e.Message, MessageType.Error);
                 return;
             }
             action(rule);
@@ -249,21 +262,22 @@ namespace Qaplay.Editor
 
         void Check(Rule rule, bool justStarted)
         {
-            Report("Checking...", MessageType.None);
+            Report(L("Checking...", "검사하는 중..."), MessageType.None);
             Launch(justStarted, RuleChecker.Check(rule, AgentSession.Local().Call, (List<RuleIssue> issues) =>
             {
-                if (issues.Count == 0) Report("Check passed: every element in the rule is on the current screen.", MessageType.Info);
-                else Report("Check found " + issues.Count + " issue(s) on the current screen\n" + string.Join("\n", issues), MessageType.Warning);
+                if (issues.Count == 0) Report(L("Check passed: every element in the rule is on the current screen.", "검사 통과: 규칙의 요소가 모두 지금 화면에 있습니다."), MessageType.Info);
+                else Report(L("Check found ", "검사에서 ") + issues.Count + L(" issue(s) on the current screen\n", "개의 문제를 찾았습니다(지금 화면)\n") + string.Join("\n", issues), MessageType.Warning);
             }));
         }
 
         void Run(Rule rule, bool justStarted)
         {
-            Report("Running...", MessageType.None);
+            Report(L("Trying...", "돌려 보는 중..."), MessageType.None);
             Launch(justStarted, RuleRunner.Run(rule, AgentSession.Local().Call, (RuleResult result) =>
             {
-                if (result.passed) Report("Run passed: all " + rule.steps.Count + " command(s) succeeded.", MessageType.Info);
-                else Report("Run failed: " + result, MessageType.Error);
+                if (result.passed) Report(L("Passed: all ", "통과: 명령 ") + rule.steps.Count + L(" command(s) succeeded. (Not kept: use the Run window to keep results.)",
+                    "개가 모두 성공했습니다. (기록이 남지 않습니다. 남기려면 실행 창을 쓰세요.)"), MessageType.Info);
+                else Report(L("Failed: ", "실패: ") + result, MessageType.Error);
             }));
         }
 

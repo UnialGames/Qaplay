@@ -48,6 +48,11 @@ namespace Qaplay.Editor
         /// <summary>그 페이지를 연다(시작하기 목록의 "설정하기" 버튼 등).</summary>
         static void Show(Page page) => SettingsService.OpenProjectSettings(PathOf(page));
 
+        // 다른 창(실행 창)이 여는 페이지들
+        internal static void OpenStart() => Show(Page.Start);
+        internal static void OpenGame() => Show(Page.Game);
+        internal static void OpenReports() => Show(Page.Reports);
+
         static readonly string[] Kinds = { "editor", "pc", "android", "ios" };
 
         readonly SheetSetupView m_Sheet = new SheetSetupView();
