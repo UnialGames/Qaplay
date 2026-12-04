@@ -33,25 +33,25 @@ namespace Qaplay.Runner
             "  qaplay bugs jira projects --site SITE   the projects this account can see, with their issue types\n" +
             "  qaplay bugs jira connect --site SITE --project KEY [--issue-type Bug]   send the bugs there (writes issues in the settings)";
 
-        public int Run(Args args)
+        public string[] Options => new[] { "site", "email", "project", "issue-type" };
+
+        public int Run(Args args, ProjectSettings settings)
         {
             string action = args.Paths.Count > 1 ? args.Paths[1] : "";
             var tracker = new JiraTracker(m_Handler);
             switch (action)
             {
-                case "": return Status(args);
+                case "": return Status(args, settings);
                 case "login": return Login(args, tracker);
                 case "projects": return Projects(args, tracker);
-                case "connect": return Connect(args, tracker);
+                case "connect": return Connect(args, tracker, settings);
                 default: throw new UsageException("usage:\n" + Usage);
             }
         }
 
-        static ProjectSettings Settings(Args args) => ProjectSettings.Load(args);
-
-        static int Status(Args args)
+        static int Status(Args args, ProjectSettings settings)
         {
-            Dictionary<string, object> issues = Settings(args).Issues;
+            Dictionary<string, object> issues = settings.Issues;
             string site = issues != null && "jira".Equals(issues.GetValueOrDefault("type")) ? issues.GetValueOrDefault("site") as string : args.Get("site", null);
             if (site != null) site = JiraApi.SiteOf(site);
             JiraLogin login = site == null ? null : JiraLogin.For(site);
@@ -158,7 +158,7 @@ namespace Qaplay.Runner
             }
         }
 
-        static int Connect(Args args, JiraTracker tracker)
+        static int Connect(Args args, JiraTracker tracker, ProjectSettings settings)
         {
             JiraApi api = Api(args, tracker, out string site);
             string key = args.Get("project", null)?.Trim() ?? throw new UsageException("give --project: the key of the Jira project (QA)");
@@ -171,7 +171,6 @@ namespace Qaplay.Runner
                     types.Add((string)((Dictionary<string, object>)entry)["name"]);
                 if (!types.Contains(type))
                     throw new UsageException("the project " + key + " has no issue type \"" + type + "\" (it has " + string.Join(", ", types) + "): give --issue-type");
-                ProjectSettings settings = Settings(args);
                 settings.Set("issues", new Dictionary<string, object> { ["type"] = "jira", ["site"] = site, ["project"] = (string)project["key"], ["issueType"] = type });
                 settings.Save();
                 Console.WriteLine("bugs go to " + site + " project " + project["key"] + " as " + type + " (written in " + settings.File + ")");

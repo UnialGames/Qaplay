@@ -14,6 +14,8 @@ namespace Qaplay.Runner
         string Type { get; }
         /// <summary>사람에게 보여 주는 이름.</summary>
         string Name { get; }
+        /// <summary>이 종류가 받는 옵션 가운데 코어가 모르는 것의 이름(Google의 spreadsheet 등).</summary>
+        string[] Options => Array.Empty<string>();
         /// <summary>준비 명령에 --type 없이 준 옵션이 이 종류의 것으로 보이는지(파일의 확장자, 시트의 주소).</summary>
         bool Fits(Args args);
         /// <summary>설정이 이 종류에 맞는지. 모자라면 FormatException.</summary>

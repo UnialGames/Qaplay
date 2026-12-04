@@ -50,12 +50,7 @@ namespace Qaplay.Runner
         /// </summary>
         public static string DefaultFile
         {
-            get
-            {
-                string home = Environment.GetEnvironmentVariable("QAPLAY_HOME");
-                if (string.IsNullOrEmpty(home)) home = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".qaplay");
-                return Path.Combine(home, "google-key.json");
-            }
+            get => QaplayHome.File("google-key.json");
         }
 
         /// <summary>찾는 순서: 시트 설정의 credentials, 환경 변수 GOOGLE_APPLICATION_CREDENTIALS, 기본 위치.</summary>
@@ -284,11 +279,11 @@ namespace Qaplay.Runner
         {
             m_Config = config;
             m_Handler = handler;
-            m_Id = IdOf(config.Spreadsheet);
+            m_Id = IdOf(config.Value("spreadsheet"));
         }
 
         // 키는 처음 쓸 때 읽는다. 설정을 읽기만 하는 명령이 키 없이도 돌게 한다
-        GoogleApi Api => m_Api ??= new GoogleApi(GoogleKey.Find(m_Config.Credentials == null ? null : m_Config.PathOf(m_Config.Credentials)), m_Handler);
+        GoogleApi Api => m_Api ??= new GoogleApi(GoogleKey.Find(m_Config.Value("credentials") is string key ? m_Config.PathOf(key) : null), m_Handler);
 
         string Tab(string which) => which == "tc" ? m_Config.Tc : m_Config.Summary;
 
@@ -401,14 +396,16 @@ namespace Qaplay.Runner
         public string Type => "google";
         public string Name => "Google Sheets";
 
+        public string[] Options => new[] { "spreadsheet", "credentials" };
+
         public bool Fits(Args args) => args.Get("spreadsheet", null) != null;
 
         public void Check(SheetConfig config)
         {
-            if (config.Spreadsheet == null) throw new FormatException("a google sheet needs \"spreadsheet\": its address");
+            if (config.Value("spreadsheet") == null) throw new FormatException("a google sheet needs \"spreadsheet\": its address");
             try
             {
-                GoogleSheet.IdOf(config.Spreadsheet);
+                GoogleSheet.IdOf(config.Value("spreadsheet"));
             }
             catch (UsageException e)
             {
@@ -530,8 +527,9 @@ namespace Qaplay.Runner
         public string Group => "tc";
         public string Name => "key";
         public string Usage => "  qaplay tc key [--credentials FILE]   Google Sheets: show whose key this PC uses; with a file, make that the key of this PC";
+        public string[] Options => new[] { "credentials" };
 
-        public int Run(Args args)
+        public int Run(Args args, ProjectSettings settings)
         {
             string given = args.Get("credentials", null);
             GoogleKey key = given != null ? GoogleProvider.Install(given) : GoogleProvider.Installed();

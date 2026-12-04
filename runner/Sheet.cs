@@ -14,11 +14,15 @@ namespace Qaplay.Runner
     sealed class SheetConfig
     {
         /// <summary>
-        /// Type은 csv, xlsx, google. csv에서는 Tc와 Summary가 파일이고, xlsx에서는 File이 통합 문서이고 Tc와 Summary가 그 안의 탭 이름이다.
-        /// google에서는 Spreadsheet가 시트의 ID이고 Tc와 Summary가 탭 이름이다. Credentials는 키 파일의 경로이고 보통 적지 않는다(GoogleKey.Find).
+        /// Type은 시트의 종류(csv, 모듈이 더하는 xlsx와 google). Tc와 Summary는 TC 표와 요약 표: csv에서는 파일이고, 다른 종류에서는 그 안의 탭 이름이다.
         /// </summary>
-        public string Folder, Type, File, Tc, Summary, Spreadsheet, Credentials;
+        public string Folder, Type, Tc, Summary;
+        /// <summary>설정의 sheet 부분 그대로. 종류마다의 값(xlsx의 file, google의 spreadsheet와 credentials)은 그 종류가 Value로 읽는다.</summary>
+        public Dictionary<string, object> Values = new Dictionary<string, object>();
         public readonly List<string> Rules = new List<string>();
+
+        /// <summary>종류마다의 값 하나. 없으면 null. 글자가 아니면 InvalidCastException(설정을 읽는 곳이 알린다).</summary>
+        public string Value(string key) => Values.TryGetValue(key, out object value) ? (string)value : null;
 
         // 칸 이름. 설정의 columns로 바꾼다. 앞의 아홉은 TC 표, 뒤의 여덟은 요약 표다
         readonly Dictionary<string, string> m_Columns = new Dictionary<string, string>
@@ -67,12 +71,10 @@ namespace Qaplay.Runner
             {
                 Folder = folder,
                 Type = json.TryGetValue("type", out object type) ? (string)type : "csv",
-                File = json.TryGetValue("file", out object workbook) ? (string)workbook : null,
                 Tc = json.TryGetValue("tc", out object tc) ? (string)tc : null,
                 Summary = json.TryGetValue("summary", out object summary) ? (string)summary : null,
-                Credentials = json.TryGetValue("credentials", out object credentials) ? (string)credentials : null,
+                Values = json,
             };
-            if (json.TryGetValue("spreadsheet", out object spreadsheet)) config.Spreadsheet = (string)spreadsheet;
             if (json.ContainsKey("rules")) throw new FormatException("\"rules\" belongs at the top of the settings, not in \"sheet\"");
             config.Rules.AddRange(rules);
             Override(config.m_Columns, json, "columns");
@@ -414,7 +416,7 @@ namespace Qaplay.Runner
             // 모듈이 더한 하위 명령(Google 모듈의 tc key)
             List<IModuleCommand> added = modules.Create<IModuleCommand>().FindAll(c => c.Group == "tc");
             IModuleCommand fromModule = added.Find(c => c.Name == command);
-            if (fromModule != null) return fromModule.Run(args);
+            if (fromModule != null) return fromModule.Run(args, settings);
             if (command == "tabs") return SheetSetup.TabsCommand(args, providers);
             if (command == "init")
                 return SheetSetup.Run(settings, args, providers, question =>

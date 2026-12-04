@@ -34,12 +34,7 @@ namespace Qaplay.Runner
 
         public static string DefaultFile
         {
-            get
-            {
-                string home = Environment.GetEnvironmentVariable("QAPLAY_HOME");
-                if (string.IsNullOrEmpty(home)) home = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".qaplay");
-                return Path.Combine(home, "jira.json");
-            }
+            get => QaplayHome.File("jira.json");
         }
 
         static Dictionary<string, object> ReadAll()

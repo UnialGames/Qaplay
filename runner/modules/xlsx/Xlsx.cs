@@ -15,7 +15,7 @@ namespace Qaplay.Runner
 
         public void Check(SheetConfig config)
         {
-            if (config.File == null) throw new FormatException("an xlsx sheet needs \"file\": the workbook");
+            if (config.Value("file") == null) throw new FormatException("an xlsx sheet needs \"file\": the workbook");
             if (config.Tc == null) throw new FormatException("\"tc\" is missing: the name of the tab with the test cases");
         }
 
@@ -51,7 +51,7 @@ namespace Qaplay.Runner
             m_Config = config;
         }
 
-        string FilePath => m_Config.PathOf(m_Config.File);
+        string FilePath => m_Config.PathOf(m_Config.Value("file"));
         string Tab(string which) => which == "tc" ? m_Config.Tc : m_Config.Summary;
 
         public override string Where(string which) => Tab(which) == null ? null : FilePath + " [" + Tab(which) + "]";

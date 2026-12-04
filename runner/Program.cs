@@ -127,6 +127,10 @@ namespace Qaplay.Runner
                 Modules modules = Modules.Load();
                 SheetProviders sheets = SheetProviders.Installed(modules);
                 IssueTrackers trackers = IssueTrackers.Installed(modules);
+                var options = new List<string>();
+                foreach (ISheetProvider provider in sheets.All) options.AddRange(provider.Options);
+                foreach (IModuleCommand command in modules.Create<IModuleCommand>()) options.AddRange(command.Options);
+                args.Check(options);
                 if (args.Json)
                 {
                     string[] json = { "run", "check", "dump", "values", "tc", "reports", "layout", "exceptions", "mocks", "memory", "frames", "device", "devices", "settings", "modules", "bugs", "token", "explore" };
@@ -685,8 +689,8 @@ namespace Qaplay.Runner
         {
             "host", "port", "device", "adb", "retries", "junit", "listen", "app", "app-args", "package", "artifacts", "freeze-seconds", "seconds",
             "bugs", "title", "description", "status", "severity", "priority", "to", "exceptions", "reason", "screenshot", "sheet", "reports",
-            "spreadsheet", "credentials", "tab", "lang", "rules", "tc-column", "content-column", "expected-column", "type", "file",
-            "settings", "launch-seconds", "connect-from", "connect-port", "platform", "iproxy", "steps", "seed", "depth", "strategy", "out", "replays", "issue-kind", "issue-path", "issue-other-path", "site", "email", "project", "issue-type",
+            "tab", "lang", "rules", "tc-column", "content-column", "expected-column", "type", "file",
+            "settings", "launch-seconds", "connect-from", "connect-port", "platform", "iproxy", "steps", "seed", "depth", "strategy", "out", "replays", "issue-kind", "issue-path", "issue-other-path",
         };
 
         public readonly string Command;
@@ -735,12 +739,20 @@ namespace Qaplay.Runner
                 else if (argv[i].StartsWith("--", StringComparison.Ordinal))
                 {
                     string name = argv[i].Substring(2);
-                    if (Array.IndexOf(Known, name) < 0) throw new UsageException("unknown option " + argv[i]);
                     if (i + 1 >= argv.Length) throw new UsageException(argv[i] + " needs a value");
                     m_Options[name] = argv[++i];
                 }
                 else Paths.Add(argv[i]);
             }
+        }
+
+        /// <summary>모르는 옵션을 거절한다. more는 설치된 모듈이 받는 옵션들이다(모듈을 읽은 뒤에야 알아서 따로 부른다).</summary>
+        public void Check(IEnumerable<string> more)
+        {
+            var known = new HashSet<string>(Known);
+            known.UnionWith(more);
+            foreach (string name in m_Options.Keys)
+                if (!known.Contains(name)) throw new UsageException("unknown option --" + name);
         }
 
         public string Get(string name, string fallback) => Lookup(name) ?? fallback;

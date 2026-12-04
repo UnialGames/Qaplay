@@ -208,12 +208,7 @@ namespace Qaplay.Runner
     {
         public static string DefaultFile
         {
-            get
-            {
-                string home = Environment.GetEnvironmentVariable("QAPLAY_HOME");
-                if (string.IsNullOrEmpty(home)) home = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".qaplay");
-                return Path.Combine(home, "token");
-            }
+            get => QaplayHome.File("token");
         }
 
         /// <summary>토큰. 없으면 null. from은 어디서 왔는지: environment, file.</summary>

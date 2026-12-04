@@ -518,6 +518,23 @@ namespace Qaplay.Runner
                 Check(name.Name.StartsWith("System", StringComparison.Ordinal) || name.Name == "Microsoft.Win32.Primitives" || name.Name == "netstandard",
                     "the core references only .NET, not " + name.Name);
             Check(Providers.All.Count == 1 && Providers.All[0].Type == "csv", "without modules the core has the CSV sheet only");
+
+            // 모듈의 옵션은 그 모듈이 내놓는다: 코어만으로는 모르는 옵션이다
+            var withSite = new Args(new[] { "bugs", "jira", "--site", "qa.atlassian.net" });
+            try { withSite.Check(Array.Empty<string>()); Check(false, "an option no module takes is refused"); }
+            catch (UsageException e) { Check(e.Message == "unknown option --site", "and the refusal names it: " + e.Message); }
+            withSite.Check(new[] { "site" });
+
+            // 생성자가 예외를 던지는 모듈은 까닭과 함께 빠지고 나머지는 돈다
+            Modules installed = Modules.Load();
+            int commands = installed.Create<IModuleCommand>().Count;
+            installed.Add("throws", typeof(SelfTest).Assembly);
+            List<IModuleCommand> made = installed.Create<IModuleCommand>();
+            string why = installed.All[installed.All.Count - 1].problem;
+            Check(made.Count == commands && why != null && why.StartsWith("cannot start ThrowingCommand") && why.EndsWith("broken on purpose"),
+                "a module whose constructor throws is left out with why, and the rest still runs: " + why);
+            Check(installed.Create<IModuleCommand>().Count == commands, "and it stays out");
+
             string folder = Path.Combine(Path.GetTempPath(), "qaplay-selftest-" + Guid.NewGuid().ToString("N"));
             try
             {
@@ -572,7 +589,7 @@ namespace Qaplay.Runner
             Check(json.Json && json.Paths.Count == 0 && json.Int("port", 1) == 5, "--json takes no value");
             foreach (string[] bad in new[] { new[] { "run", "--nope", "1" }, new[] { "run", "--port" } })
             {
-                try { new Args(bad); Check(false, "bad options are refused"); }
+                try { new Args(bad).Check(Array.Empty<string>()); Check(false, "bad options are refused"); }
                 catch (UsageException) { }
             }
             try { new Args(new[] { "run", "--retries", "-1" }).Int("retries", 1); Check(false, "negative numbers are refused"); }
@@ -813,5 +830,15 @@ namespace Qaplay.Runner
             Check(xml.Contains("<failure type=\"not_found\" message=\"no element\">"), "failure");
             Check(xml.Contains("name=\"screen\" value=\"1080x2400\"") && xml.Contains("name=\"platform\" value=\"Android\""), "where it ran");
         }
+    }
+
+    // 생성자가 예외를 던지는 모듈의 명령(CoreAlone의 검사가 모듈 하나로 끼운다)
+    sealed class ThrowingCommand : IModuleCommand
+    {
+        public ThrowingCommand() => throw new InvalidOperationException("broken on purpose");
+        public string Group => "tc";
+        public string Name => "throws";
+        public string Usage => "";
+        public int Run(Args args, ProjectSettings settings) => 0;
     }
 }

@@ -231,7 +231,7 @@ namespace Qaplay.Runner
             // 모듈이 더한 하위 명령(Jira 모듈의 bugs jira)
             List<IModuleCommand> added = modules.Create<IModuleCommand>().FindAll(c => c.Group == "bugs");
             IModuleCommand fromModule = added.Find(c => c.Name == command);
-            if (fromModule != null) return fromModule.Run(args);
+            if (fromModule != null) return fromModule.Run(args, settings);
             int code;
             switch (command)
             {

@@ -118,7 +118,7 @@ namespace Qaplay.Runner
                 Check(SheetSetup.Run(new Args(new[] { "tc", "init", "--settings", "excel.json", "--type", "xlsx", "--file", "qa/cases.xlsx", "--lang", "ko", "--rules", "rules" }),
                     providers, question => null, said.Add) == 0, "an Excel sheet is set up with options only");
                 SheetConfig excel = SheetConfig.Load("excel.json", providers);
-                Check(excel.Type == "xlsx" && excel.File == "qa/cases.xlsx" && excel.Tc == "TC" && excel.Summary == "요약" && excel.Rules[0] == "rules"
+                Check(excel.Type == "xlsx" && excel.Value("file") == "qa/cases.xlsx" && excel.Tc == "TC" && excel.Summary == "요약" && excel.Rules[0] == "rules"
                       && excel.Column("tc") == "TC 번호", "the settings keep paths relative to the settings file");
                 List<SheetTable> made = XlsxSheet.Tables(Path.Combine(folder, "qa", "cases.xlsx"));
                 Check(made.Count == 1 && made[0].name == "TC" && made[0].header[0] == "TC 번호" && made[0].header[3] == "규칙 상태", "the workbook is created with the column names");

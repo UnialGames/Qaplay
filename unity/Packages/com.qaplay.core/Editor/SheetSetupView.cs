@@ -80,14 +80,10 @@ namespace Qaplay.Editor
         List<string> m_Installed;
         string m_ModulesFolder;
 
-        void LoadInstalled()
+        void LoadInstalled(bool again = false)
         {
-            m_Installed = null;
-            if (QaplayRunner.Find() == null) return;
-            QaplayRunner.Result result = QaplayRunner.Run(ProjectFolder, "modules", "--json");
-            if (result.json == null || !(result.json.TryGetValue("sheets", out object sheets) && sheets is List<object> types)) return;
-            m_Installed = types.ConvertAll(type => type as string);
-            m_ModulesFolder = result.json["folder"] as string;
+            m_Installed = QaplayModules.Read(again) == null ? null : QaplayModules.Names("sheets");
+            m_ModulesFolder = QaplayModules.Read()?.GetValueOrDefault("folder") as string;
         }
 
         bool Installed(string type) => m_Installed == null || m_Installed.Contains(type);
@@ -103,7 +99,10 @@ namespace Qaplay.Editor
         // 고른 종류의 모듈이 러너에 없을 때: 무엇이 없고 어디에 넣으면 되는지
         void DrawMissingModule(string type, string label)
         {
-            EditorGUILayout.HelpBox(label + L(" comes as a module of the runner, and the runner on this PC does not have it.",
+            if (QaplayModules.Problem(type) is string broken)
+                EditorGUILayout.HelpBox(label + L(" is a module of the runner on this PC, but the runner could not load it: ", "은(는) 이 PC의 러너에 모듈로 있지만, 러너가 읽지 못했습니다: ") + broken,
+                    MessageType.Error);
+            else EditorGUILayout.HelpBox(label + L(" comes as a module of the runner, and the runner on this PC does not have it.",
                                         "은(는) 러너에 모듈로 따로 들어가는데, 이 PC의 러너에는 그 모듈이 없습니다."), MessageType.Warning);
             Hint(L("Put the module folder \"" + type + "\" (qaplay." + type + ".dll and the files next to it) into the modules folder next to the runner. "
                    + "The runner comes with its modules folder; when the runner is built from the qaplay repository, the modules are built with it.",
@@ -119,7 +118,7 @@ namespace Qaplay.Editor
                 }
                 if (GUILayout.Button(L("Check again", "다시 확인"), GUILayout.Height(24), GUILayout.Width(110)))
                 {
-                    LoadInstalled();
+                    LoadInstalled(true);
                     foreach (SheetKind kind in Kinds) kind.Load();
                 }
             }

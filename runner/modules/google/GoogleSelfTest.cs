@@ -254,7 +254,7 @@ namespace Qaplay.Runner
                 string written = File.ReadAllText(settings);
                 Check(!written.Contains("private_key") && !written.Contains("downloaded-key") && !written.Contains("google-key"), "the settings file holds no secret and no path to one");
                 SheetConfig config = SheetConfig.Load(settings, providers);
-                Check(config.Type == "google" && GoogleSheet.IdOf(config.Spreadsheet) == Id && config.Tc == "TC" && config.Summary == "요약" && config.Column("tc") == "TC 번호"
+                Check(config.Type == "google" && GoogleSheet.IdOf(config.Value("spreadsheet")) == Id && config.Tc == "TC" && config.Summary == "요약" && config.Column("tc") == "TC 번호"
                       && config.Column("expected") == "기대 결과" && config.Column("rule") == "규칙 상태" && config.Label("passed") == "통과",
                     "a sheet with Korean columns gets Korean settings, and its own column names are found");
                 Check(google.Cell("TC", 0, 4) == "규칙 상태" && google.Cell("TC", 1, 4) == "있음" && google.Cell("TC", 2, 4) == "없음" && google.grows == 1 && tc.columnCount == 10,
@@ -334,9 +334,9 @@ namespace Qaplay.Runner
                 Console.SetOut(TextWriter.Null);
                 try
                 {
-                    Check(new GoogleKeyCommand().Run(new Args(new[] { "tc", "key" })) == 0 && new GoogleKeyCommand().Run(new Args(new[] { "tc", "key", "--credentials", downloaded })) == 0,
+                    Check(new GoogleKeyCommand().Run(new Args(new[] { "tc", "key" }), null) == 0 && new GoogleKeyCommand().Run(new Args(new[] { "tc", "key", "--credentials", downloaded }), null) == 0,
                         "the key can be shown and replaced");
-                    try { new GoogleKeyCommand().Run(new Args(new[] { "tc", "key", "--credentials", notKey })); Check(false, "a file that is not a key does not replace the key"); }
+                    try { new GoogleKeyCommand().Run(new Args(new[] { "tc", "key", "--credentials", notKey }), null); Check(false, "a file that is not a key does not replace the key"); }
                     catch (UsageException) { Check(GoogleKey.Read(GoogleKey.DefaultFile).Email == Email, "the key that was there is kept"); }
                     var tabsArgs = new Args(new[] { "tc", "tabs", "--spreadsheet", Id });
                     Check(SheetSetup.TabsCommand(tabsArgs, providers) == 0, "a sheet that can be reached lists its tabs");

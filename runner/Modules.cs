@@ -16,7 +16,28 @@ namespace Qaplay.Runner
         string Name { get; }
         /// <summary>그 묶음의 사용법에 덧붙일 줄.</summary>
         string Usage { get; }
-        int Run(Args args);
+        /// <summary>이 명령이 받는 옵션 가운데 코어가 모르는 것의 이름(--site면 site). 코어는 설치된 모듈이 내놓은 것만 받아들인다.</summary>
+        string[] Options => Array.Empty<string>();
+        /// <summary>settings는 코어가 읽은 프로젝트 설정이다(--settings, 없으면 qaplay.json).</summary>
+        int Run(Args args, ProjectSettings settings);
+    }
+
+    /// <summary>
+    /// 이 PC의 사용자 폴더(.qaplay): 로그인, 키, 토큰처럼 저장소에 넣지 않는 것을 둔다. 환경 변수 QAPLAY_HOME으로 바꾼다.
+    /// 코어와 모듈이 모두 여기서 찾는다.
+    /// </summary>
+    static class QaplayHome
+    {
+        public static string Folder
+        {
+            get
+            {
+                string home = Environment.GetEnvironmentVariable("QAPLAY_HOME");
+                return string.IsNullOrEmpty(home) ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".qaplay") : home;
+            }
+        }
+
+        public static string File(string name) => Path.Combine(Folder, name);
     }
 
     /// <summary>모듈의 자체 검사. qaplay selftest가 설치된 모듈마다 부른다. 실패하면 InvalidOperationException.</summary>
@@ -112,7 +133,13 @@ namespace Qaplay.Runner
             return modules;
         }
 
-        /// <summary>읽은 모듈들이 구현한 T를 하나씩 만든다(매개변수 없는 생성자). 만들지 못한 모듈은 problem에 까닭이 남는다.</summary>
+        /// <summary>검사용: 이미 읽은 어셈블리를 모듈 하나로 더한다.</summary>
+        internal void Add(string name, Assembly assembly) => m_All.Add(new Module { name = name, folder = "", file = assembly.Location, assembly = assembly });
+
+        /// <summary>
+        /// 읽은 모듈들이 구현한 T를 하나씩 만든다(매개변수 없는 생성자). 만들지 못한 모듈은 problem에 까닭이 남고,
+        /// 그 모듈은 빼고 돈다: 생성자가 예외를 던진 모듈 하나 때문에 그 종류를 찾는 모든 명령이 실패하지 않게.
+        /// </summary>
         public List<T> Create<T>() where T : class
         {
             var made = new List<T>();
@@ -132,8 +159,20 @@ namespace Qaplay.Runner
                     continue;
                 }
                 foreach (Type type in types)
-                    if (typeof(T).IsAssignableFrom(type) && !type.IsAbstract && !type.IsInterface && type.GetConstructor(Type.EmptyTypes) != null)
+                {
+                    if (!typeof(T).IsAssignableFrom(type) || type.IsAbstract || type.IsInterface || type.GetConstructor(Type.EmptyTypes) == null) continue;
+                    try
+                    {
                         made.Add((T)Activator.CreateInstance(type));
+                    }
+                    catch (TargetInvocationException e)
+                    {
+                        module.problem = "cannot start " + type.Name + " of " + module.file + ": " + (e.InnerException ?? e).Message;
+                        made.RemoveAll(one => one.GetType().Assembly == module.assembly);
+                        module.assembly = null;
+                        break;
+                    }
+                }
             }
             return made;
         }

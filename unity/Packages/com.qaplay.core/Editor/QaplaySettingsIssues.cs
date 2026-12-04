@@ -35,14 +35,8 @@ namespace Qaplay.Editor
 
         public void OnEnable(Dictionary<string, object> settings)
         {
-            m_Installed = null;
             m_Problem = m_Done = null;
-            if (QaplayRunner.Find() != null)
-            {
-                QaplayRunner.Result result = QaplayRunner.Run(ProjectFolder, "modules", "--json");
-                if (result.json != null && result.json.TryGetValue("issues", out object value) && value is List<object> types)
-                    m_Installed = types.ConvertAll(type => type as string);
-            }
+            m_Installed = QaplayModules.Names("issues");
             Dictionary<string, object> issues = Issues(settings);
             string type = issues?.GetValueOrDefault("type") as string;
             m_Kind = type == null ? 0 : Array.FindIndex(Kinds, kind => kind.Type == type) + 1;
@@ -125,7 +119,10 @@ namespace Qaplay.Editor
             if (m_Kind > 0)
             {
                 IssueKind kind = Kinds[m_Kind - 1];
-                if (m_Installed != null && !m_Installed.Contains(kind.Type))
+                if (m_Installed != null && !m_Installed.Contains(kind.Type) && QaplayModules.Problem(kind.Type) is string broken)
+                    EditorGUILayout.HelpBox(kind.Label + L(" is a module of the runner on this PC, but the runner could not load it: ", "은(는) 이 PC의 러너에 모듈로 있지만, 러너가 읽지 못했습니다: ") + broken,
+                        MessageType.Error);
+                else if (m_Installed != null && !m_Installed.Contains(kind.Type))
                     EditorGUILayout.HelpBox(kind.Label + L(" comes as a module of the runner (modules/" + kind.Type + "), and the runner on this PC does not have it. "
                                                            + "The runner comes with its modules folder; when it is built from the qaplay repository, the modules are built with it.",
                         "은(는) 러너의 모듈(modules/" + kind.Type + ")로 따로 들어가는데, 이 PC의 러너에는 없습니다. 러너를 받을 때 modules 폴더가 함께 옵니다. qaplay 저장소에서 빌드했다면 함께 만들어집니다."),

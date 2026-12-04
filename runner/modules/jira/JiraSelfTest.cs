@@ -144,6 +144,13 @@ namespace Qaplay.Runner
             };
         }
 
+        // 러너가 하듯 그 명령줄의 설정을 읽어 함께 넘긴다
+        static int Run(JiraCommand command, string[] argv)
+        {
+            var args = new Args(argv);
+            return command.Run(args, ProjectSettings.Load(args));
+        }
+
         static int Quiet(Func<int> command)
         {
             TextWriter was = Console.Out;
@@ -185,20 +192,20 @@ namespace Qaplay.Runner
 
                 // ---- 로그인: 안 되는 토큰은 넣어 두지 않는다 ----
                 Environment.SetEnvironmentVariable("QAPLAY_JIRA_TOKEN", "wrong-token");
-                Check(Quiet(() => command.Run(new Args(With("bugs", "jira", "login", "--site", "qa-team.atlassian.net", "--email", Email)))) == 1 && !File.Exists(JiraLogin.DefaultFile),
+                Check(Quiet(() => Run(command, With("bugs", "jira", "login", "--site", "qa-team.atlassian.net", "--email", Email))) == 1 && !File.Exists(JiraLogin.DefaultFile),
                     "a wrong token is refused and not kept");
                 Environment.SetEnvironmentVariable("QAPLAY_JIRA_TOKEN", Token);
-                Check(Quiet(() => command.Run(new Args(With("bugs", "jira", "login", "--site", "qa-team.atlassian.net", "--email", Email)))) == 0, "a good token logs in");
+                Check(Quiet(() => Run(command, With("bugs", "jira", "login", "--site", "qa-team.atlassian.net", "--email", Email))) == 0, "a good token logs in");
                 Environment.SetEnvironmentVariable("QAPLAY_JIRA_TOKEN", null);
                 Check(JiraLogin.DefaultFile.StartsWith(Path.Combine(folder, "home")) && JiraLogin.For(Site)?.Email == Email && !JiraLogin.For(Site).FromEnvironment,
                     "the login is kept in the user folder, outside the project");
 
                 // ---- 프로젝트 고르기와 잇기 ----
-                Check(Quiet(() => command.Run(new Args(With("bugs", "jira", "projects", "--site", Site)))) == 0, "the projects can be listed");
-                try { Quiet(() => command.Run(new Args(With("bugs", "jira", "connect", "--site", Site, "--project", "QA", "--issue-type", "Story")))); Check(false, "an issue type the project lacks is refused"); }
+                Check(Quiet(() => Run(command, With("bugs", "jira", "projects", "--site", Site))) == 0, "the projects can be listed");
+                try { Quiet(() => Run(command, With("bugs", "jira", "connect", "--site", Site, "--project", "QA", "--issue-type", "Story"))); Check(false, "an issue type the project lacks is refused"); }
                 catch (UsageException e) { Check(e.Message.Contains("Bug, Task, Sub-task"), "and the message lists the ones it has"); }
-                Check(Quiet(() => command.Run(new Args(With("bugs", "jira", "connect", "--site", Site, "--project", "NOPE")))) == 1, "a project that is not there is reported");
-                Check(Quiet(() => command.Run(new Args(With("bugs", "jira", "connect", "--site", Site, "--project", "QA")))) == 0, "a project is connected");
+                Check(Quiet(() => Run(command, With("bugs", "jira", "connect", "--site", Site, "--project", "NOPE"))) == 1, "a project that is not there is reported");
+                Check(Quiet(() => Run(command, With("bugs", "jira", "connect", "--site", Site, "--project", "QA"))) == 0, "a project is connected");
                 ProjectSettings settings = ProjectSettings.Load(settingsFile);
                 string written = File.ReadAllText(settingsFile);
                 Check("jira".Equals(settings.Issues["type"]) && "QA".Equals(settings.Issues["project"]) && "Bug".Equals(settings.Issues["issueType"]) && !written.Contains(Token),
