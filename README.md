@@ -19,7 +19,7 @@ Python 테스트 스크립트 ──► 러너 (.NET CLI) ──TCP──► 에
 새 프로젝트에는 Unity의 Package Manager에서 Git 주소로 넣는다. 그다음은 Project Settings > qaplay의 목록을 따라간다: 러너는 "설치" 버튼이 받아 주고, 입력 설정은 "켜기"가 맞춰 주고, "샘플"을 가져오면 작은 상점 화면으로 먼저 해 볼 수 있다([설치와 배포](docs/install.md)).
 
 ```
-https://github.com/UnialGames/Qaplay.git?path=unity/Packages/com.qaplay.core#v0.3.0
+https://github.com/UnialGames/Qaplay.git?path=unity/Packages/com.qaplay.core#v0.4.0
 ```
 
 > 저장소를 받아 직접 고치며 쓰려면 아래처럼 러너를 빌드해 쓴다.
