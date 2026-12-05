@@ -163,9 +163,7 @@ namespace Qaplay.EditorTests
         {
             if (Application.platform != RuntimePlatform.WindowsEditor) Assert.Ignore("the .cmd script");
             QaplayScripts.Write(m_Folder, "1.0.0");
-            (int code, string output) = Script("run rules", ("QAPLAY_RUNNER", FakeRunner("1>&2 echo got %*
-exit /b 4
-")));
+            (int code, string output) = Script("run rules", ("QAPLAY_RUNNER", FakeRunner("1>&2 echo got %*\nexit /b 4\n")));
             StringAssert.Contains("got run rules", output);
             Assert.AreEqual(4, code, "the runner's exit code is the script's");
         }
@@ -187,8 +185,7 @@ exit /b 4
                 using (FileStream stream = File.OpenRead(file))
                     return BitConverter.ToString(sha.ComputeHash(stream)).Replace("-", "").ToLowerInvariant();
             }
-            File.WriteAllText(zip + ".sha256", Hash(zip) + "  qaplay-runner-win-x64.zip
-");
+            File.WriteAllText(zip + ".sha256", Hash(zip) + "  qaplay-runner-win-x64.zip\n");
 
             QaplayScripts.Write(m_Folder, "1.0.0");
             string home = Path.Combine(m_Folder, "home"), installed = Path.Combine(home, "runner", "1.0.0", "qaplay.exe");
@@ -203,8 +200,7 @@ exit /b 4
             StringAssert.DoesNotContain("downloading", output, "once there, it is not downloaded again");
             Assert.AreEqual(0, code);
 
-            File.WriteAllText(zip + ".sha256", new string('0', 64) + "  qaplay-runner-win-x64.zip
-");
+            File.WriteAllText(zip + ".sha256", new string('0', 64) + "  qaplay-runner-win-x64.zip\n");
             string other = Path.Combine(m_Folder, "other");
             (code, output) = Script("cmd.exe", ("QAPLAY_HOME", other), where);
             StringAssert.Contains("does not match its checksum", output);

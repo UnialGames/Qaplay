@@ -20,7 +20,7 @@ GitHub Actions ──(작업)──► 빌드 서버(자체 러너) ──USB─
 | 무엇 | 왜 |
 |---|---|
 | GitHub Actions 자체 러너 | 게임 저장소의 Settings > Actions > Runners에서 등록한다. 라벨을 하나 붙인다(예시는 `qa-devices`) |
-| .NET 10 SDK | qaplay 러너를 빌드한다. 처음 빌드할 때 NuGet에서 패키지를 받으므로 인터넷이 필요하다. 릴리스가 올라온 뒤에는 빌드하는 대신 릴리스의 러너 묶음을 받아 풀어 써도 된다([설치와 배포](install.md) 3절) |
+| 인터넷(처음 한 번) | 게임 저장소의 `qaplay.cmd`가 그 버전의 러너를 릴리스에서 받아 사용자 폴더(`.qaplay/runner/버전`)에 둔다. 다음부터는 받지 않는다. 인터넷이 막힌 PC는 러너 묶음을 사내 서버에 두고 환경 변수 `QAPLAY_RELEASES`로 그 주소를 주거나(`v버전/qaplay-runner-win-x64.zip`과 `.sha256`이 있는 곳), 러너를 미리 풀어 두고 `QAPLAY_RUNNER`로 그 파일을 준다 |
 | Android platform-tools(`adb`)를 PATH에 | 앱을 설치하고 기기와 이야기한다 |
 | 기기 | USB 디버깅을 켜고, 그 PC의 디버깅을 "항상 허용"으로 승인해 둔다. `qaplay devices`에 `device`로 나와야 한다 |
 | 리포트를 쌓을 폴더 | 작업 폴더 밖의 고정된 경로(예시는 `D:\qaplay\reports`, `D:\qaplay\bugs`) |
@@ -34,8 +34,7 @@ GitHub Actions ──(작업)──► 빌드 서버(자체 러너) ──USB─
 
 | 단계 | 하는 일 |
 |---|---|
-| 게임 저장소 받기 | 규칙 파일을 받는다 |
-| qaplay 받기, 러너 빌드 | qaplay 저장소를 `.qaplay`에 받아 러너를 빌드하고 PATH에 넣는다 |
+| 게임 저장소 받기 | 규칙 파일과 실행 스크립트(`qaplay.cmd`)를 받는다. 스크립트는 Unity의 시작하기에서 만들어 저장소에 넣어 둔다([설치와 배포](install.md)) |
 | 기기를 깨우고 앱 설치 | `adb install -r`로 QA 빌드를 설치한다 |
 | 규칙 실행 | `qaplay run`이 앱을 띄우고 규칙을 돌린다. 실패한 규칙이 있으면 이 단계가 실패한다 |
 | 결과와 증거 올리기 | 이번 실행의 리포트 폴더를 작업의 아티팩트로 올린다 |
@@ -57,14 +56,14 @@ GitHub Actions ──(작업)──► 빌드 서버(자체 러너) ──USB─
 | `REPORTS`, `BUGS` | 실행 리포트와 버그 리포트를 쌓는 폴더. 작업 폴더 밖에 둔다 |
 | `runs-on`의 라벨 | 빌드 서버에 붙인 라벨 |
 | `matrix.device` | 기기마다 한 줄: 이름, 시리얼, 포트 |
-| qaplay의 `ref` | 팀이 쓰기로 한 qaplay의 버전 |
+| `working-directory` | 실행 스크립트가 있는 폴더(Unity 프로젝트 폴더). 저장소 맨 위가 아니면 바꾼다 |
 
 - 리포트와 버그 폴더를 작업 폴더 밖에 두는 까닭: `checkout`은 작업 폴더를 비운다. 안에 두면 실행 이력이 매번 사라지고, 버그 번호가 매번 1번부터 다시 매겨져 같은 버그가 새 버그로 등록된다.
 - 기기마다 포트를 다르게 주는 까닭: 러너는 이 PC의 포트 하나를 기기의 에이전트로 이어 놓고 그리로 이야기한다. 한 PC에서 두 기기를 함께 돌리면 같은 포트를 두고 부딪친다.
 - 기기 여럿이 실제로 동시에 도는지는 그 PC에 등록한 자체 러너의 수에 달려 있다. 하나뿐이면 기기마다 차례로 돈다.
-- qaplay 저장소가 비공개이면 두 번째 `checkout`에 그 저장소를 읽을 수 있는 토큰을 준다(`with: token:`).
+- 러너의 버전은 게임 저장소의 Unity 패키지 버전을 따른다. 패키지를 올리고 시작하기에서 스크립트를 다시 만들어 넣으면 빌드 서버도 그 버전의 러너를 받는다.
 - 보관 기한은 두 겹이다. 빌드 서버의 리포트 폴더는 qaplay의 기한을 따르고(설정 파일의 `retention`), GitHub에 올린 아티팩트는 `retention-days`를 따른다.
-- 프로젝트 설정 파일(`qaplay.json`, [프로젝트 설정](settings.md))이 게임 저장소에 있으면 러너는 그 값을 쓴다. 예시의 실행 단계가 명령줄로 주는 값(기기, 패키지, 포트, 폴더)은 그 파일보다 먼저다. 기기와 포트는 기기마다 달라서 명령줄로 주고, 다시 돌리는 횟수 같은 값은 설정 파일에 두면 된다. 러너는 실행한 폴더의 `qaplay.json`을 읽으므로, Unity 프로젝트가 저장소의 하위 폴더에 있으면 실행 단계에 `working-directory`를 주거나 `--settings 파일`을 준다.
+- 프로젝트 설정 파일(`qaplay.json`, [프로젝트 설정](settings.md))이 게임 저장소에 있으면 러너는 그 값을 쓴다. 예시의 실행 단계가 명령줄로 주는 값(기기, 패키지, 포트, 폴더)은 그 파일보다 먼저다. 기기와 포트는 기기마다 달라서 명령줄로 주고, 다시 돌리는 횟수 같은 값은 설정 파일에 두면 된다. 러너는 실행한 폴더의 `qaplay.json`을 읽는다. 예시의 실행 단계는 `working-directory`(Unity 프로젝트 폴더)에서 돈다.
 
 ## 4. 빌드와 잇기
 
@@ -92,7 +91,7 @@ JUnit XML을 읽어 GitHub 화면에 테스트 목록으로 보여 주는 액션
 ```yaml
       - name: 규칙 실행
         id: qa
-        run: qaplay run "$env:RULES" --app "D:\builds\latest\Game.exe" --junit results/junit.xml --reports "$env:REPORTS" --bugs "$env:BUGS"
+        run: .\qaplay.cmd run "$env:RULES" --app "D:\builds\latest\Game.exe" --junit results/junit.xml --reports "$env:REPORTS" --bugs "$env:BUGS"
 ```
 
 게임이 화면을 그릴 수 있어야 실패한 화면이 남는다. 자체 러너를 Windows 서비스로 돌리면 화면이 없는 세션에서 실행되므로, PC 빌드는 로그인한 세션에서 띄운 러너(`run.cmd`)로 돌리는 편이 안전하다(서비스로 돌렸을 때의 동작은 확인하지 않았다).
