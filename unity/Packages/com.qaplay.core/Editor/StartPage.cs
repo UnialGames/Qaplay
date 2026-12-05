@@ -127,20 +127,19 @@ namespace Qaplay.Editor
                     }, L("Remove", "지우기"));
         }
 
-        // 터미널과 CI에서 부르는 실행 스크립트. 이 PC의 러너를 가리키므로 패키지나 러너가 바뀌면 다시 만든다
-        static void DrawScriptsRow(string runner)
+        // 터미널과 CI에서 부르는 실행 스크립트. 이 PC의 경로를 담지 않아 저장소에 넣는다. 패키지 버전이 바뀌면 다시 만든다
+        static void DrawScriptsRow()
         {
             string title = L("Terminal and CI (optional)", "터미널과 CI (선택)");
-            if (runner == null) return;
-            QaplayScripts.State state = QaplayScripts.Check(ProjectFolder, runner, QaplayRunnerInstall.Version);
-            string what = L("qaplay.cmd and qaplay in the project folder run this PC's runner, so qaplay run works in a terminal there without PATH. "
-                            + "They point to a folder of this PC: keep them out of version control.",
-                "프로젝트 폴더의 qaplay.cmd와 qaplay가 이 PC의 러너를 부릅니다. 그래서 그 폴더의 터미널에서 PATH 없이 qaplay run을 쓸 수 있습니다. "
-                + "이 PC의 폴더를 가리키므로 저장소에는 넣지 않습니다.");
-            Action make = () => QaplayScripts.Write(ProjectFolder, runner, QaplayRunnerInstall.Version);
+            QaplayScripts.State state = QaplayScripts.Check(ProjectFolder, QaplayRunnerInstall.Version);
+            string what = L("qaplay.cmd and qaplay in the project folder run the runner of this package's version, so qaplay run works in a terminal there without PATH. "
+                            + "Commit them: on a PC without that runner (a build server too) they download it once into the user folder. QAPLAY_RUNNER runs another runner.",
+                "프로젝트 폴더의 qaplay.cmd와 qaplay가 이 패키지 버전의 러너를 부릅니다. 그래서 그 폴더의 터미널에서 PATH 없이 qaplay run을 쓸 수 있습니다. "
+                + "저장소에 넣으세요: 그 러너가 없는 PC(빌드 서버도)에서는 한 번 받아 사용자 폴더에 둡니다. 다른 러너를 쓰려면 환경 변수 QAPLAY_RUNNER.");
+            Action make = () => QaplayScripts.Write(ProjectFolder, QaplayRunnerInstall.Version);
             if (state == QaplayScripts.State.Missing) Row(StartChecklist.Mark.Optional, title, what, make, L("Make", "만들기"));
             else if (state == QaplayScripts.State.Outdated)
-                Row(StartChecklist.Mark.Todo, title, L("The scripts point to another runner or version (the package or the runner changed). Make them again. ", "스크립트가 다른 러너나 버전을 가리킵니다(패키지나 러너가 바뀜). 다시 만드세요. ") + what,
+                Row(StartChecklist.Mark.Todo, title, L("The scripts are for another version (the package changed). Make them again. ", "스크립트가 다른 버전을 부릅니다(패키지가 바뀜). 다시 만드세요. ") + what,
                     make, L("Make again", "다시 만들기"));
             else Row(StartChecklist.Mark.Done, title, what, null);
         }
@@ -210,7 +209,7 @@ namespace Qaplay.Editor
                     "실행 창(qaplay > Run)이 규칙 폴더를 돌리고 결과를 하나씩 보여 줍니다. 결과는 리포트에, 이어 두었으면 시트와 Jira에도 남습니다. "
                     + "규칙은 qaplay > Rules 창에서 하는 것을 기록해 만듭니다."),
                 () => RunWindow.Open(), L("Run window", "실행 창"));
-            DrawScriptsRow(runner);
+            DrawScriptsRow();
             Hint(L("The language of these pages and where the runner is are set per PC in Preferences > qaplay.", "이 화면의 언어와 러너의 위치는 PC마다 Preferences > qaplay에서 정합니다."));
 
             // ---- 물을 때 ----

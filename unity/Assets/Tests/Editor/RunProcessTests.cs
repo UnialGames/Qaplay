@@ -128,31 +128,88 @@ namespace Qaplay.EditorTests
         }
 
         [Test]
-        public void Scripts_AreMadeAndToldApartByVersionAndRunner()
+        public void Scripts_AreMadeAndToldApartByVersion_AndHoldNoPathOfThisPc()
         {
-            Assert.AreEqual(QaplayScripts.State.Missing, QaplayScripts.Check(m_Folder, @"C:\q\qaplay.exe", "1.0.0"));
-            QaplayScripts.Write(m_Folder, @"C:\q\qaplay.exe", "1.0.0");
+            Assert.AreEqual(QaplayScripts.State.Missing, QaplayScripts.Check(m_Folder, "1.0.0"));
+            QaplayScripts.Write(m_Folder, "1.0.0");
             Assert.IsTrue(File.Exists(QaplayScripts.Windows(m_Folder)) && File.Exists(QaplayScripts.Unix(m_Folder)));
-            Assert.AreEqual(QaplayScripts.State.Current, QaplayScripts.Check(m_Folder, @"C:\q\qaplay.exe", "1.0.0"));
-            Assert.AreEqual(QaplayScripts.State.Outdated, QaplayScripts.Check(m_Folder, @"C:\q\qaplay.exe", "1.1.0"));
-            Assert.AreEqual(QaplayScripts.State.Outdated, QaplayScripts.Check(m_Folder, @"D:\other\qaplay.exe", "1.0.0"));
+            Assert.AreEqual(QaplayScripts.State.Current, QaplayScripts.Check(m_Folder, "1.0.0"));
+            Assert.AreEqual(QaplayScripts.State.Outdated, QaplayScripts.Check(m_Folder, "1.1.0"));
+            string home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+            foreach (string file in new[] { QaplayScripts.Windows(m_Folder), QaplayScripts.Unix(m_Folder) })
+                StringAssert.DoesNotContain(home, File.ReadAllText(file), "committed to the repository: no folder of this PC");
+        }
+
+        // 스크립트를 띄운다. 환경 변수는 null이면 지운다
+        (int code, string output) Script(string arguments, params (string name, string value)[] environment)
+        {
+            var start = new System.Diagnostics.ProcessStartInfo(QaplayScripts.Windows(m_Folder), arguments)
+            {
+                UseShellExecute = false, CreateNoWindow = true, RedirectStandardError = true, RedirectStandardOutput = true,
+            };
+            foreach (string name in new[] { "QAPLAY_RUNNER", "QAPLAY_HOME", "QAPLAY_RELEASES" }) start.EnvironmentVariables.Remove(name);
+            foreach ((string name, string value) in environment) start.EnvironmentVariables[name] = value;
+            using (var process = System.Diagnostics.Process.Start(start))
+            {
+                var output = process.StandardOutput.ReadToEndAsync();
+                string error = process.StandardError.ReadToEnd();
+                Assert.IsTrue(process.WaitForExit(60000), "the script ended");
+                return (process.ExitCode, output.Result + error);
+            }
         }
 
         [Test]
         public void Script_RunsTheRunnerWithItsArguments()
         {
-            string runner = FakeRunner("1>&2 echo got %*\nexit /b 0\n");
-            QaplayScripts.Write(m_Folder, runner, "1.0.0");
-            var start = new System.Diagnostics.ProcessStartInfo(QaplayScripts.Windows(m_Folder), "run rules")
+            if (Application.platform != RuntimePlatform.WindowsEditor) Assert.Ignore("the .cmd script");
+            QaplayScripts.Write(m_Folder, "1.0.0");
+            (int code, string output) = Script("run rules", ("QAPLAY_RUNNER", FakeRunner("1>&2 echo got %*
+exit /b 4
+")));
+            StringAssert.Contains("got run rules", output);
+            Assert.AreEqual(4, code, "the runner's exit code is the script's");
+        }
+
+        [Test]
+        public void Script_DownloadsTheRunnerOfItsVersionOnce_AndRefusesABadChecksum()
+        {
+            if (Application.platform != RuntimePlatform.WindowsEditor) Assert.Ignore("the .cmd script");
+            // 가짜 릴리스: 러너 대신 Windows의 where.exe를 담은 묶음과 그 체크섬
+            string releases = Path.Combine(m_Folder, "releases"), zip = Path.Combine(releases, "v1.0.0", "qaplay-runner-win-x64.zip");
+            Directory.CreateDirectory(Path.GetDirectoryName(zip));
+            string runner = Path.Combine(m_Folder, "pack", "qaplay.exe");
+            Directory.CreateDirectory(Path.GetDirectoryName(runner));
+            File.Copy(Path.Combine(Environment.SystemDirectory, "where.exe"), runner);
+            System.IO.Compression.ZipFile.CreateFromDirectory(Path.GetDirectoryName(runner), zip);
+            string Hash(string file)
             {
-                UseShellExecute = false, CreateNoWindow = true, RedirectStandardError = true,
-            };
-            using (var process = System.Diagnostics.Process.Start(start))
-            {
-                string error = process.StandardError.ReadToEnd();
-                process.WaitForExit(10000);
-                StringAssert.Contains("got run rules", error);
+                using (var sha = System.Security.Cryptography.SHA256.Create())
+                using (FileStream stream = File.OpenRead(file))
+                    return BitConverter.ToString(sha.ComputeHash(stream)).Replace("-", "").ToLowerInvariant();
             }
+            File.WriteAllText(zip + ".sha256", Hash(zip) + "  qaplay-runner-win-x64.zip
+");
+
+            QaplayScripts.Write(m_Folder, "1.0.0");
+            string home = Path.Combine(m_Folder, "home"), installed = Path.Combine(home, "runner", "1.0.0", "qaplay.exe");
+            var where = ("QAPLAY_RELEASES", new Uri(releases).AbsoluteUri);
+            (int code, string output) = Script("cmd.exe", ("QAPLAY_HOME", home), where);
+            StringAssert.Contains("downloading the runner 1.0.0", output);
+            Assert.AreEqual(Hash(runner), File.Exists(installed) ? Hash(installed) : "not installed");
+            StringAssert.Contains("cmd.exe", output, "then it ran with the arguments");
+            Assert.AreEqual(0, code);
+
+            (code, output) = Script("cmd.exe", ("QAPLAY_HOME", home), ("QAPLAY_RELEASES", "file:///nowhere"));
+            StringAssert.DoesNotContain("downloading", output, "once there, it is not downloaded again");
+            Assert.AreEqual(0, code);
+
+            File.WriteAllText(zip + ".sha256", new string('0', 64) + "  qaplay-runner-win-x64.zip
+");
+            string other = Path.Combine(m_Folder, "other");
+            (code, output) = Script("cmd.exe", ("QAPLAY_HOME", other), where);
+            StringAssert.Contains("does not match its checksum", output);
+            Assert.AreEqual(2, code);
+            Assert.IsFalse(File.Exists(Path.Combine(other, "runner", "1.0.0", "qaplay.exe")), "a bad download is not installed");
         }
     }
 }
